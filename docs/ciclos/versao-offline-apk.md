@@ -1,0 +1,95 @@
+# FlorFin — Versão Offline (APK)
+
+**Tipo de documento:** Planejamento de migração\
+**Projeto:** FlorFin Offline APK\
+**Versão:** 1.0\
+**Status:** Planejado (08/12/2026)\
+**Origem:** cópia do repositório [FlorFin](https://github.com/joelmirandaa/FlorFin), que fica como versão principal e portfólio
+
+> **Importante:** este arquivo descreve o planejamento da migração. Ele serve como referência para orientar a
+> implementação e não significa que ela esteja concluída. Cada etapa deve ser confirmada pelo responsável pelo projeto.
+
+## 1. Objetivo
+
+A **FlorFin Offline APK** é uma cópia da FlorFin, com o mesmo design e as mesmas funcionalidades, feita para rodar
+**sem o custo dos serviços** que a versão principal usa para ficar no ar: API no Railway/Render, banco no Supabase e
+frontend no Cloudflare. Em vez de pagar por esses serviços, tudo fica dentro de um aplicativo Android instalável (APK),
+inclusive o banco de dados, e funciona sem internet.
+
+- **Versão principal ([FlorFin](https://github.com/joelmirandaa/FlorFin))**: continua publicada como referência e
+  portfólio, mostrando a arquitetura completa (Java + PostgreSQL + nuvem). Não é mantida no ar para evitar o custo.
+- **Esta versão (FlorFin Offline APK)**: é a que continua sendo desenvolvida e usada no dia a dia. Por enquanto é
+  privada, instalada só no celular do responsável pelo projeto.
+
+## 2. O que sai
+
+| Hoje | Na versão offline |
+|---|---|
+| API em Java + Spring Boot (Render/Railway) | Removida. As regras vão para TypeScript, dentro do app |
+| PostgreSQL no Supabase | SQLite no próprio celular |
+| Frontend no Cloudflare Workers | Empacotado no APK pelo Capacitor |
+| Cadastro, login, sessão, CSRF e recuperação de senha | Removidos. O app tem um único usuário: o dono do celular |
+| RLS e separação de dados por usuário | Desnecessários |
+
+## 3. Arquitetura
+
+```
+APK (Capacitor)
+└── WebView com o app React + Vite (telas atuais)
+    ├── src/lib/api.ts      → mesma interface `api`, agora chamando o serviço local
+    ├── src/core/           → regras financeiras portadas do Java (Ledger, faturas, parcelas, recorrências)
+    └── src/db/             → SQLite (@capacitor-community/sqlite) + migrações
+```
+
+- **Capacitor** empacota o build do Vite num projeto Android e gera o APK.
+- **SQLite** via `@capacitor-community/sqlite`. No navegador (desenvolvimento) usa o modo web do plugin (sql.js +
+  IndexedDB), então dá para testar sem celular.
+- **Camada `api`:** hoje todas as telas chamam o objeto `api` de `frontend/src/lib/api.ts`, que faz `fetch('/api/...')`.
+  A interface continua a mesma; só a implementação muda para funções locais. Hooks do React Query e telas ficam como
+  estão.
+
+## 4. Etapas
+
+1. **Capacitor:** instalar `@capacitor/core`, `@capacitor/cli` e `@capacitor/android`, criar o projeto Android e
+   gerar um APK de teste com as telas atuais.
+2. **Banco SQLite:** converter as migrações `V1` a `V3` (PostgreSQL) para SQLite. Tirar RLS e a tabela de usuários e
+   tokens; trocar `uuid`, `numeric` e `timestamptz` por tipos equivalentes (dinheiro guardado em centavos, `INTEGER`).
+   Criar um controle de versão de esquema simples (`PRAGMA user_version`).
+3. **Regras financeiras:** portar para TypeScript, nesta ordem, com testes:
+   - `common/Money`, `YearMonths`
+   - `card/InvoiceCycle` (ciclo e vencimento de fatura)
+   - `installment/InstallmentService` (divisão de parcelas)
+   - `transaction/TransactionService` (lançamentos, recorrências, status)
+   - `account/AccountService`, `card/CardService`, `category/CategoryService`
+   - `finance/Ledger` e `FinanceController` (painel, calendário, relatórios, saldo disponível)
+4. **Testes:** portar `LedgerTest`, `InvoiceCycleTest`, `InstallmentSplitTest` e os cenários do `ApiIntegrationTest`
+   para Vitest, garantindo os mesmos números da versão em Java.
+5. **Trocar a camada `api`** pelo serviço local e remover login, cadastro, recuperação de senha e as telas de
+   autenticação. O tutorial de primeiro acesso continua.
+6. **Backup:** exportar e importar os dados num arquivo (JSON) pelo menu de perfil, usando o compartilhamento do
+   Android. Sem isso, desinstalar o app ou perder o celular apaga os dados.
+7. **Bloqueio opcional:** PIN ou biometria para abrir o app.
+8. **Limpeza:** remover `backend/`, `docker-compose.yml`, `render.yaml`, `wrangler.jsonc`, `worker/` e o PWA; atualizar
+   o README com o passo a passo do APK.
+
+## 5. Como gerar o APK (após a migração)
+
+Pré-requisitos: Node.js 22+, Android Studio (SDK e JDK).
+
+```bash
+cd frontend
+npm install
+npm run build
+npx cap sync android
+cd android && ./gradlew assembleDebug   # APK em android/app/build/outputs/apk/debug/
+```
+
+Para distribuir fora do modo de teste, gerar um APK assinado (`assembleRelease`) com uma chave própria.
+
+## 6. Riscos e decisões
+
+- **Dados só no aparelho:** o backup manual (etapa 6) é obrigatório antes de usar com dados reais.
+- **Ciclos 2 e 3** (Assistente Flor no WhatsApp e Open Finance) precisam de servidor. Ficam fora desta versão; se
+  voltarem, entram como um serviço de sincronização opcional.
+- **Valores em centavos:** o Java usa `BigDecimal`; em TypeScript todo cálculo deve ser feito em centavos inteiros para
+  evitar erro de arredondamento.

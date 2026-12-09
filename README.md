@@ -4,6 +4,8 @@
 
 <p align="center"><strong>O dinheiro que floresce.</strong></p>
 
+<p align="center"><em>Versão Offline APK: tudo dentro do celular, sem servidor e sem internet.</em></p>
+
 ---
 
 ## Sobre
@@ -12,8 +14,24 @@ A **FlorFin** é uma aplicação de gestão financeira pessoal. O usuário regis
 parcelamentos, e a aplicação mostra a situação financeira atual e uma projeção dos próximos dias e meses: quanto ele
 tem, quanto já está comprometido e quanto ainda pode gastar.
 
-> **Status:** Ciclo 1 (MVP) em desenvolvimento. A primeira versão da aplicação já funciona localmente; os ciclos 2 e 3
-> continuam só em planejamento.
+Esta é a **FlorFin Offline APK**: uma cópia da FlorFin com o mesmo design, feita para rodar **sem o custo dos
+serviços** que a versão principal usa para ficar no ar (Railway/Render, Supabase e Cloudflare). Tudo fica dentro de um
+aplicativo Android instalável: o banco de dados (SQLite) e as regras financeiras rodam no próprio aparelho, sem servidor
+e sem internet.
+
+> **Status:** migração em andamento. A versão principal, [FlorFin](https://github.com/joelmirandaa/FlorFin), continua
+> como referência e portfólio. Esta versão é a que segue sendo desenvolvida e, por enquanto, é privada e usada só no meu
+> celular. O plano completo está em [Versão Offline (APK)](docs/ciclos/versao-offline-apk.md). Até a migração
+> terminar, o código abaixo ainda é o da versão web (Java + PostgreSQL).
+
+### Como a versão offline vai funcionar
+
+- **Capacitor** empacota o app React num APK Android.
+- **SQLite** no celular substitui o PostgreSQL do Supabase.
+- As **regras financeiras** (faturas, parcelamentos, recorrências e saldo disponível) saem do backend Java e passam para
+  TypeScript, dentro do app, com os mesmos testes.
+- **Sem login:** o app tem um único usuário, com bloqueio opcional por PIN ou biometria.
+- **Backup** por exportação e importação de arquivo, já que os dados ficam só no aparelho.
 
 ## Roadmap
 
@@ -21,6 +39,7 @@ O projeto está dividido em ciclos. Cada ciclo só começa depois que o anterior
 
 | Ciclo | Tema | O que entrega | Documento |
 |---|---|---|---|
+| Offline | Versão APK | App Android com SQLite local, sem servidor | [Versão Offline](docs/ciclos/versao-offline-apk.md) |
 | 1 | Aplicação financeira (MVP) | Cadastro e login; receitas, despesas, contas, cartões e parcelamentos; dashboard, calendário financeiro, relatórios; uso no celular | [Ciclo 1](docs/ciclos/ciclo-1-mvp.md) · [regras financeiras](docs/ciclos/ciclo-1-regras-financeiras.md) |
 | 2 | Assistente Flor | Assistente de IA no WhatsApp que transforma mensagens de texto ou áudio em lançamentos, sempre com confirmação do usuário | [Ciclo 2](docs/ciclos/ciclo-2-assistente-flor.md) |
 | 3 | Open Finance | Conexão com bancos pelo Open Finance Brasil, com consentimento do usuário, sincronização e conciliação de movimentações | [Ciclo 3](docs/ciclos/ciclo-3-open-finance.md) |
