@@ -18,8 +18,8 @@ inclusive o banco de dados, e funciona sem internet.
 
 - **Versão principal ([FlorFin](https://github.com/joelmirandaa/FlorFin))**: continua publicada como referência e
   portfólio, mostrando a arquitetura completa (Java + PostgreSQL + nuvem). Não é mantida no ar para evitar o custo.
-- **Esta versão (FlorFin Offline APK)**: é a que continua sendo desenvolvida e usada no dia a dia. Por enquanto é
-  privada, instalada só no celular do responsável pelo projeto.
+- **Esta versão (FlorFin Offline APK)**: é a que continua sendo desenvolvida e usada no dia a dia. O código é
+  público, e cada pessoa instala o APK no próprio celular, com os dados guardados só no aparelho.
 
 ## 2. O que sai
 
