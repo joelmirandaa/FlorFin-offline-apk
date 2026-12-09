@@ -15,14 +15,9 @@ parcelamentos, e a aplicação mostra a situação financeira atual e uma proje�
 tem, quanto já está comprometido e quanto ainda pode gastar.
 
 Esta é a **FlorFin Offline APK**: uma cópia da FlorFin com o mesmo design, feita para rodar **sem o custo dos
-serviços** que a versão principal usa para ficar no ar (Railway/Render, Supabase e Cloudflare). Tudo fica dentro de um
+serviços** que a versão principal usa para ficar no ar. Tudo fica dentro de um
 aplicativo Android instalável: o banco de dados (SQLite) e as regras financeiras rodam no próprio aparelho, sem servidor
 e sem internet.
-
-> **Status:** migração em andamento. A versão principal, [FlorFin](https://github.com/joelmirandaa/FlorFin), continua
-> como referência e portfólio. Esta versão é a que segue sendo desenvolvida e, por enquanto, é privada e usada só no meu
-> celular. O plano completo está em [Versão Offline (APK)](docs/ciclos/versao-offline-apk.md). Até a migração
-> terminar, o código abaixo ainda é o da versão web (Java + PostgreSQL).
 
 ### Como a versão offline vai funcionar
 
@@ -98,8 +93,8 @@ cd frontend && npm run build     # checagem de tipos e build de produção
 
 ## Identidade visual
 
-O símbolo é uma flor plantada num vaso, com uma moeda no lugar do miolo: dinheiro cuidado com paciência, que cresce. O
-nome é escrito sempre **FlorFin**, com "Flor" e "Fin" em cores diferentes. Os arquivos da marca estão em
+O dinheiro cuidado com paciência, que cresce. O
+nome é **FlorFin**. Os arquivos da marca estão em
 [`docs/marca`](docs/marca), e as regras de uso estão no [guia de design](docs/guias/design.md).
 
 <p align="center">
