@@ -90,6 +90,14 @@ Se o Java padrão da máquina for mais novo que o 21, rode com `JAVA_HOME` apont
 `br.com.florfin.offline`), projeto Android em `frontend/android` e APK de debug gerando. As telas ainda chamam a API
 antiga, então até a etapa 5 o app abre na tela de login sem conseguir falar com o servidor.
 
+**Etapa 2 concluída (08/12/2026):** esquema SQLite em `frontend/src/db/schema.ts` (V1 a V3 da versão web numa única
+migração, sem usuários, tokens e RLS; nome e tutorial na tabela `profile`; dinheiro em centavos; 18 categorias
+padrão já criadas). A camada `frontend/src/db/database.ts` expõe `getDatabase()` com `query`, `run`, `exec` e
+`transaction` (com savepoints), e escolhe o driver: `@capacitor-community/sqlite` no Android e sql.js + IndexedDB no
+navegador. A versão do esquema fica na tabela `schema_version`. Testes em `npm test` (Vitest). O driver do navegador
+foi testado de verdade (gravação e persistência ao recarregar); o driver do Android compila no APK, mas só roda de
+fato quando as telas passarem a usar o banco.
+
 Para distribuir fora do modo de teste, gerar um APK assinado (`assembleRelease`) com uma chave própria.
 
 ## 6. Riscos e decisões
