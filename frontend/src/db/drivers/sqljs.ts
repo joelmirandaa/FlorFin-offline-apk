@@ -3,7 +3,11 @@ import type { Database as SqlJsDatabase } from 'sql.js'
 
 import type { Database, Row, SqlValue } from '../database'
 
-export function wrapSqlJs(raw: SqlJsDatabase, onWrite: () => void = () => {}): Database {
+export function wrapSqlJs(
+  raw: SqlJsDatabase,
+  onWrite: () => void = () => {},
+  flush: () => Promise<void> = async () => {},
+): Database {
   raw.exec('PRAGMA foreign_keys = ON')
   let depth = 0
 
@@ -49,6 +53,8 @@ export function wrapSqlJs(raw: SqlJsDatabase, onWrite: () => void = () => {}): D
         throw error
       }
     },
+
+    flush,
   }
   return db
 }

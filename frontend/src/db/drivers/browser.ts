@@ -37,10 +37,11 @@ export async function openBrowserDatabase(name: string): Promise<Database> {
   const [SQL, store] = await Promise.all([initSqlJs({ locateFile: () => wasmUrl }), openStore(name)])
   const raw = new SQL.Database(await load(store))
 
-  let timer: ReturnType<typeof setTimeout> | undefined
+  // Salva na hora (sem esperar), uma gravação depois da outra: recarregar a página logo após uma mudança não a perde.
+  let queue = Promise.resolve()
   const persist = () => {
-    clearTimeout(timer)
-    timer = setTimeout(() => void save(store, raw.export()), 200)
+    const bytes = raw.export()
+    queue = queue.then(() => save(store, bytes)).catch((error: unknown) => console.error('Falha ao salvar no IndexedDB', error))
   }
-  return wrapSqlJs(raw, persist)
+  return wrapSqlJs(raw, persist, () => queue)
 }

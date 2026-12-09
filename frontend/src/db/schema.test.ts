@@ -39,6 +39,7 @@ describe('migrações', () => {
     )
     expect(tables.map((t) => t.name)).toEqual([
       'accounts',
+      'app_lock',
       'cards',
       'categories',
       'installment_plans',

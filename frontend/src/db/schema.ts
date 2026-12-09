@@ -29,7 +29,7 @@ const DEFAULT_EXPENSE = [
   'Outras despesas',
 ]
 
-function seedCategories(): string {
+export function seedCategories(): string {
   const rows = [
     ...DEFAULT_INCOME.map((name) => [name, 'RECEITA']),
     ...DEFAULT_EXPENSE.map((name) => [name, 'DESPESA']),
@@ -141,6 +141,24 @@ CREATE TABLE invoice_payments (
 ${seedCategories()}
 `
 
-export const MIGRATIONS: readonly string[] = [V1]
+/**
+ * V2: bloqueio do app (etapa 7). Fica numa tabela própria, fora do backup: é uma configuração deste aparelho, e
+ * restaurar o backup noutro celular não deve trazer um PIN junto.
+ */
+const V2 = `
+CREATE TABLE app_lock (
+    id               INTEGER PRIMARY KEY CHECK (id = 1),
+    pin_hash         TEXT,
+    pin_salt         TEXT,
+    biometric        INTEGER NOT NULL DEFAULT 0 CHECK (biometric IN (0, 1)),
+    failed_attempts  INTEGER NOT NULL DEFAULT 0,
+    locked_until     INTEGER,
+    CHECK ((pin_hash IS NULL) = (pin_salt IS NULL))
+);
+
+INSERT INTO app_lock (id) VALUES (1);
+`
+
+export const MIGRATIONS: readonly string[] = [V1, V2]
 
 export const SCHEMA_VERSION = MIGRATIONS.length

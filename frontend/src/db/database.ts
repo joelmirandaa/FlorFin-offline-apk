@@ -20,6 +20,8 @@ export interface Database {
   exec(sql: string): Promise<void>
   /** Roda `work` numa transação: tudo é gravado junto ou nada é gravado. */
   transaction<T>(work: () => Promise<T>): Promise<T>
+  /** Espera as gravações pendentes chegarem ao armazenamento (no navegador, o IndexedDB). */
+  flush(): Promise<void>
 }
 
 /** Aplica, em ordem, as migrações que o banco ainda não tem. Devolve a versão final. */

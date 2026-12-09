@@ -46,5 +46,8 @@ export async function openNativeDatabase(name: string): Promise<Database> {
         throw error
       }
     },
+
+    // O plugin grava direto no arquivo do SQLite: não há nada pendente.
+    async flush() {},
   }
 }
