@@ -1,5 +1,7 @@
 # OTIMIZAÇÃO DE PERFORMANCE E VELOCIDADE — FLORFIN
 
+> **Versão Offline APK:** este guia foi escrito para a FlorFin web, com servidor (Java/Spring, PostgreSQL e hospedagem). Nesta cópia não há backend, login nem rede: valem as partes do app (React, dados no SQLite do aparelho, backup e bloqueio por PIN). Veja [versao-offline-apk.md](../ciclos/versao-offline-apk.md).
+
 Quero que você faça uma auditoria completa de desempenho no projeto e implemente as melhorias necessárias para tornar a aplicação mais rápida, leve, responsiva e preparada para receber um número maior de usuários simultâneos.
 
 **Objetivo principal:** eliminar lentidão, reduzir o tempo de carregamento das páginas, diminuir o consumo de recursos do servidor e melhorar a experiência dos usuários, principalmente em dispositivos móveis e conexões lentas.

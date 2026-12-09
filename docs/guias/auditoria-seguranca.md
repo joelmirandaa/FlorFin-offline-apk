@@ -1,5 +1,7 @@
 # AUDITORIA COMPLETA DE SEGURANÇA — FLORFIN
 
+> **Versão Offline APK:** este guia foi escrito para a FlorFin web, com servidor (Java/Spring, PostgreSQL e hospedagem). Nesta cópia não há backend, login nem rede: valem as partes do app (React, dados no SQLite do aparelho, backup e bloqueio por PIN). Veja [versao-offline-apk.md](../ciclos/versao-offline-apk.md).
+
 Atue como um engenheiro de software sênior especializado em segurança de aplicações web, Java/Spring, React, banco de dados, APIs e integrações financeiras.
 
 Seu objetivo é realizar uma auditoria completa de segurança no projeto **FlorFin**. Analise o código-fonte, identifique vulnerabilidades, avalie os riscos e corrija os problemas encontrados.

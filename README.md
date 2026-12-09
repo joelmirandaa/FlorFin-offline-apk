@@ -19,14 +19,15 @@ serviços** que a versão principal usa para ficar no ar. Tudo fica dentro de um
 aplicativo Android instalável: o banco de dados (SQLite) e as regras financeiras rodam no próprio aparelho, sem servidor
 e sem internet.
 
-### Como a versão offline vai funcionar
+### Como funciona
 
 - **Capacitor** empacota o app React num APK Android.
-- **SQLite** no celular substitui o PostgreSQL do Supabase.
-- As **regras financeiras** (faturas, parcelamentos, recorrências e saldo disponível) saem do backend Java e passam para
-  TypeScript, dentro do app, com os mesmos testes.
-- **Sem login:** o app tem um único usuário, com bloqueio opcional por PIN ou biometria.
-- **Backup** por exportação e importação de arquivo, já que os dados ficam só no aparelho.
+- **SQLite** no celular guarda os dados (no lugar do PostgreSQL da versão principal).
+- As **regras financeiras** (faturas, parcelamentos, recorrências e saldo disponível) rodam em TypeScript dentro do
+  app, portadas do backend Java com os mesmos testes.
+- **Sem login:** o app tem um único usuário e pede só o nome no primeiro uso. Há **bloqueio opcional** por PIN ou
+  digital.
+- **Backup** por arquivo (gerar e restaurar no Perfil), já que os dados ficam só no aparelho.
 
 ## Roadmap
 
@@ -40,45 +41,57 @@ O projeto está dividido em ciclos. Cada ciclo só começa depois que o anterior
 ## Estrutura do repositório
 
 ```
-backend/    # API em Java 25 + Spring Boot 4, PostgreSQL e Flyway
-frontend/   # Aplicação em React + TypeScript, Tailwind CSS, Chart.js e PWA
+frontend/
+├── src/
+│   ├── core/     # Regras financeiras, API local, backup e bloqueio (TypeScript, com testes)
+│   ├── db/       # Esquema SQLite, migrações e drivers (Android e navegador)
+│   └── ...       # Telas, componentes e layout em React + Tailwind CSS + Chart.js
+├── android/      # Projeto Android gerado pelo Capacitor
+└── assets/       # Imagens de origem do ícone e da tela de abertura
 docs/
-├── ciclos/   # Planejamento de cada ciclo e regras financeiras implementadas
+├── ciclos/   # Planejamento de cada ciclo, regras financeiras e o plano da versão offline
 ├── guias/    # Guias do projeto (design, commits, formatação, segurança e desempenho)
 └── marca/    # Logos e símbolos da marca (SVG e PNG)
-docker-compose.yml  # PostgreSQL para desenvolvimento
 ```
 
-## Como rodar localmente
+## Como gerar o APK
 
-Pré-requisitos: Java 25 ou mais novo, Node.js 22 ou mais novo e Docker.
+Pré-requisitos: Node.js 22 ou mais novo, Android SDK (o do Android Studio serve) e JDK 21. O caminho do SDK vai em
+`frontend/android/local.properties` (`sdk.dir=/caminho/do/Android/Sdk`), que não é versionado.
 
 ```bash
-# 1. Banco de dados
-docker compose up -d
-
-# 2. API (http://localhost:8080)
-cd backend
-./mvnw spring-boot:run
-
-# 3. Aplicação (http://localhost:5173), em outro terminal
 cd frontend
 npm install
-npm run dev
+npm run apk
 ```
 
-Abra http://localhost:5173 e crie uma conta. O frontend repassa as chamadas `/api` para a API.
+O APK sai em `frontend/android/app/build/outputs/apk/debug/app-debug.apk`. Para instalar, passe o arquivo para o
+celular e abra (o Android pede para permitir a instalação), ou, com o celular no cabo e a depuração USB ligada:
 
-- **Recuperação de senha:** ainda não há envio de e-mail. Em desenvolvimento, o link de redefinição aparece no log da
-  API.
-- **Configuração da API** por variáveis de ambiente: `FLORFIN_DB_URL`, `FLORFIN_DB_USER`, `FLORFIN_DB_PASSWORD`,
-  `FLORFIN_FRONTEND_URL` e `FLORFIN_COOKIE_SECURE` (use `true` em produção, com HTTPS).
+```bash
+adb install -r frontend/android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+Se o Java padrão da máquina for mais novo que o 21, rode com `JAVA_HOME` apontando para o JDK 21. Instalar uma versão
+nova por cima mantém os dados; desinstalar apaga (gere um backup antes).
+
+### Rodar no navegador (desenvolvimento)
+
+```bash
+cd frontend
+npm run dev   # http://localhost:5173
+```
+
+No navegador o banco é o mesmo SQLite (em WebAssembly), salvo no IndexedDB. A digital e o compartilhamento do backup só
+existem no celular.
 
 ### Testes
 
 ```bash
-cd backend && ./mvnw test        # regras financeiras + testes de integração (precisa do Docker)
-cd frontend && npm run build     # checagem de tipos e build de produção
+cd frontend
+npm test               # regras financeiras, API local, backup, bloqueio e banco
+npm run test:coverage  # o mesmo, com a cobertura de src/core e src/db
+npm run build          # checagem de tipos e build
 ```
 
 ## Guias do projeto
