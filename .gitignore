@@ -1,7 +1,6 @@
 # Dependências e builds
 node_modules/
 frontend/dist/
-backend/target/
 
 # Variáveis de ambiente e segredos
 .env
@@ -13,4 +12,3 @@ backend/target/
 .vscode/
 *.iml
 .DS_Store
-.wrangler/
