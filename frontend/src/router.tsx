@@ -2,7 +2,6 @@ import { lazy } from 'react'
 import { createBrowserRouter } from 'react-router'
 
 import { AppLayout } from './layout/AppLayout'
-import { ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage } from './pages/Auth'
 
 // Cada tela é um pedaço separado do JavaScript, carregado só quando aberta.
 const Dashboard = lazy(() => import('./pages/Dashboard'))
@@ -17,10 +16,6 @@ const Profile = lazy(() => import('./pages/Profile'))
 const NotFound = lazy(() => import('./pages/NotFound'))
 
 export const router = createBrowserRouter([
-  { path: '/entrar', element: <LoginPage /> },
-  { path: '/criar-conta', element: <RegisterPage /> },
-  { path: '/esqueci-senha', element: <ForgotPasswordPage /> },
-  { path: '/redefinir-senha', element: <ResetPasswordPage /> },
   {
     element: <AppLayout />,
     children: [

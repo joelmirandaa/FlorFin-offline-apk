@@ -1,15 +1,17 @@
-import { Pencil, Plus, Trash2 } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router'
+import { Download, Pencil, Plus, Trash2, Upload } from 'lucide-react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 
 import { ConfirmDialog, Modal } from '../components/Modal'
 import { useToast } from '../components/Toast'
-import { Button, Field, IconButton, Input, PageHeader, Panel, Select, Tabs } from '../components/ui'
+import { Alert, Button, Field, IconButton, Input, PageHeader, Panel, Select, Tabs } from '../components/ui'
+import { PinInput } from '../features/AppLock'
 import { useOpenTutorial } from '../features/Onboarding'
-import { api, ApiError } from '../lib/api'
+import { api, ApiError, flushData } from '../lib/api'
+import { readBackupFile, saveBackupFile } from '../lib/backupFile'
+import { isBiometricAvailable, verifyBiometric } from '../lib/biometric'
 import { usePrefs, type Theme } from '../lib/prefs'
-import { keys, useCategories, useMe } from '../lib/queries'
+import { keys, useCategories, useLockState, useMe, type LockState } from '../lib/queries'
 import type { Category, Kind, Me } from '../lib/types'
 
 export default function ProfilePage() {
@@ -19,7 +21,8 @@ export default function ProfilePage() {
       <PersonalData />
       <Preferences />
       <Categories />
-      <ChangePassword />
+      <LockPanel />
+      <BackupPanel />
       <DangerZone />
     </div>
   )
@@ -49,9 +52,6 @@ function PersonalData() {
       >
         <Field label="Nome" error={mutation.error?.message}>
           {(id, d) => <Input id={id} aria-describedby={d} value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />}
-        </Field>
-        <Field label="E-mail">
-          {(id) => <Input id={id} value={me.data?.email ?? ''} disabled />}
         </Field>
         <div>
           <Button type="submit" loading={mutation.isPending} loadingText="Salvando…">
@@ -224,93 +224,287 @@ function CategoryForm({ category, kind, onClose }: { category: Category | null; 
   )
 }
 
-function ChangePassword() {
-  const toast = useToast()
-  const [current, setCurrent] = useState('')
-  const [next, setNext] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const mutation = useMutation({
-    mutationFn: () => api.post('/api/auth/me/password', { currentPassword: current, newPassword: next }),
-    onSuccess: () => {
-      toast('Senha alterada.')
-      setCurrent('')
-      setNext('')
-    },
-    onError: (e) => setError(e.message),
-  })
+type PinMode = 'criar' | 'trocar' | 'desligar'
 
-  function submit(event: FormEvent) {
-    event.preventDefault()
+function LockPanel() {
+  const lock = useLockState()
+  const client = useQueryClient()
+  const toast = useToast()
+  const [mode, setMode] = useState<PinMode | null>(null)
+  const [canUseBiometric, setCanUseBiometric] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const enabled = lock.data?.enabled ?? false
+
+  useEffect(() => {
+    void isBiometricAvailable().then(setCanUseBiometric)
+  }, [])
+
+  async function toggleBiometric(on: boolean) {
     setError(null)
-    if (next.length < 8) {
-      setError('A nova senha precisa ter pelo menos 8 caracteres.')
-      return
+    // Confirma a digital antes de ligar, para não ligar algo que não funciona neste celular.
+    if (on && !(await verifyBiometric('Confirme sua digital para usá-la no desbloqueio'))) return
+    try {
+      client.setQueryData(keys.lock, await api.patch<LockState>('/api/lock', { biometric: on }))
+      toast(on ? 'Desbloqueio com a digital ligado.' : 'Desbloqueio com a digital desligado.')
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Não foi possível salvar.')
     }
-    mutation.mutate()
   }
 
   return (
     <Panel>
-      <h2 className="mb-4 text-lg font-semibold">Alterar senha</h2>
-      <form onSubmit={submit} noValidate className="flex flex-col gap-5">
-        {error && (
-          <p role="alert" className="rounded-botao bg-danger-bg px-4 py-3 text-sm font-medium text-danger">
-            {error}
+      <h2 className="text-lg font-semibold">Bloqueio do app</h2>
+      <p className="mt-1 mb-4 text-ink-2">
+        {enabled
+          ? 'Ligado: o app pede o PIN ao abrir e quando você volta depois de mais de 1 minuto fora.'
+          : 'Peça um PIN para abrir o app, para ninguém ver suas finanças se pegar seu celular.'}
+      </p>
+      {error && (
+        <div className="mb-4">
+          <Alert tone="danger">{error}</Alert>
+        </div>
+      )}
+      {enabled && canUseBiometric && (
+        <label className="mb-4 flex min-h-11 cursor-pointer items-center gap-3">
+          <input
+            type="checkbox"
+            className="size-5 accent-[var(--c-brand)]"
+            checked={lock.data?.biometric ?? false}
+            onChange={(e) => void toggleBiometric(e.target.checked)}
+          />
+          Desbloquear com a digital
+        </label>
+      )}
+      <div className="flex flex-wrap gap-3">
+        {enabled ? (
+          <>
+            <Button variant="secondary" onClick={() => setMode('trocar')}>
+              Trocar PIN
+            </Button>
+            <Button variant="secondary" onClick={() => setMode('desligar')}>
+              Desligar bloqueio
+            </Button>
+          </>
+        ) : (
+          <Button onClick={() => setMode('criar')}>Criar PIN</Button>
+        )}
+      </div>
+      {mode && <PinDialog mode={mode} onClose={() => setMode(null)} />}
+    </Panel>
+  )
+}
+
+const PIN_TITLES: Record<PinMode, string> = { criar: 'Criar PIN', trocar: 'Trocar PIN', desligar: 'Desligar bloqueio' }
+
+function PinDialog({ mode, onClose }: { mode: PinMode; onClose: () => void }) {
+  const client = useQueryClient()
+  const toast = useToast()
+  const [current, setCurrent] = useState('')
+  const [pin, setPin] = useState('')
+  const [repeat, setRepeat] = useState('')
+  const [errors, setErrors] = useState<Record<string, string>>({})
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(false)
+  const asksCurrent = mode !== 'criar'
+  const asksNew = mode !== 'desligar'
+
+  async function submit(event?: FormEvent) {
+    event?.preventDefault()
+    const next: Record<string, string> = {}
+    if (asksCurrent && current.length < 4) next.current = 'Digite o PIN atual.'
+    if (asksNew && !/^\d{4,8}$/.test(pin)) next.pin = 'Use de 4 a 8 números.'
+    else if (asksNew && pin !== repeat) next.repeat = 'Os dois PINs não são iguais.'
+    setErrors(next)
+    setError(null)
+    if (Object.keys(next).length) return
+    setLoading(true)
+    try {
+      const state =
+        mode === 'desligar'
+          ? await api.delete<LockState>('/api/lock', { pin: current })
+          : await api.put<LockState>('/api/lock/pin', { pin, currentPin: asksCurrent ? current : undefined })
+      client.setQueryData(keys.lock, state)
+      toast(mode === 'criar' ? 'PIN criado. O app vai pedir o PIN na próxima vez que abrir.' : mode === 'trocar' ? 'PIN trocado.' : 'Bloqueio desligado.')
+      onClose()
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Não foi possível salvar.')
+      if (e instanceof ApiError) setErrors(e.fields)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <Modal
+      open
+      title={PIN_TITLES[mode]}
+      onClose={onClose}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Cancelar
+          </Button>
+          <Button loading={loading} loadingText="Salvando…" variant={mode === 'desligar' ? 'danger' : 'primary'} onClick={() => void submit()}>
+            {mode === 'desligar' ? 'Desligar' : 'Salvar'}
+          </Button>
+        </>
+      }
+    >
+      <form className="flex flex-col gap-5" onSubmit={(e) => void submit(e)} noValidate>
+        {mode === 'criar' && (
+          <p className="text-ink-2">
+            Guarde bem o PIN: ele não pode ser recuperado. Se esquecer, só apagando os dados do aparelho (e restaurando um
+            backup, se tiver).
           </p>
         )}
-        <div className="grid gap-5 md:grid-cols-2">
-          <Field label="Senha atual">
-            {(id) => <Input id={id} type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />}
+        {error && <Alert tone="danger">{error}</Alert>}
+        {asksCurrent && (
+          <Field label="PIN atual" error={errors.current}>
+            {(id, d) => <PinInput id={id} value={current} onChange={setCurrent} describedBy={d} invalid={Boolean(errors.current)} autoFocus />}
           </Field>
-          <Field label="Nova senha" help="Pelo menos 8 caracteres.">
-            {(id, d) => <Input id={id} type="password" autoComplete="new-password" aria-describedby={d} value={next} onChange={(e) => setNext(e.target.value)} />}
-          </Field>
-        </div>
-        <div>
-          <Button type="submit" variant="secondary" loading={mutation.isPending}>
-            Alterar senha
-          </Button>
-        </div>
+        )}
+        {asksNew && (
+          <>
+            <Field label={mode === 'trocar' ? 'Novo PIN' : 'PIN'} help="De 4 a 8 números." error={errors.pin}>
+              {(id, d) => <PinInput id={id} value={pin} onChange={setPin} describedBy={d} invalid={Boolean(errors.pin)} autoFocus={!asksCurrent} />}
+            </Field>
+            <Field label="Repita o PIN" error={errors.repeat}>
+              {(id, d) => <PinInput id={id} value={repeat} onChange={setRepeat} describedBy={d} invalid={Boolean(errors.repeat)} />}
+            </Field>
+          </>
+        )}
+        <button type="submit" hidden />
       </form>
+    </Modal>
+  )
+}
+
+function BackupPanel() {
+  const toast = useToast()
+  const input = useRef<HTMLInputElement>(null)
+  const [exporting, setExporting] = useState(false)
+  const [pending, setPending] = useState<{ name: string; data: unknown } | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const restore = useMutation({
+    mutationFn: (data: unknown) => api.post('/api/backup', data),
+    // Recarrega o app do zero com os dados restaurados.
+    onSuccess: async () => {
+      await flushData()
+      window.location.replace('/')
+    },
+    onError: (e) => {
+      setPending(null)
+      setError(e instanceof ApiError ? e.message : 'Não foi possível restaurar o backup.')
+    },
+  })
+
+  async function exportData() {
+    setExporting(true)
+    setError(null)
+    try {
+      await saveBackupFile(await api.get('/api/backup'))
+      toast('Backup gerado.')
+    } catch (e) {
+      console.error('Falha ao gerar o backup', e)
+      setError(e instanceof ApiError ? e.message : 'Não foi possível gerar o backup.')
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  async function pickFile(file: File | undefined) {
+    if (input.current) input.current.value = ''
+    if (!file) return
+    setError(null)
+    const data = await readBackupFile(file)
+    if (data === null) {
+      setError('Este arquivo não é um backup válido da FlorFin.')
+      return
+    }
+    setPending({ name: file.name, data })
+  }
+
+  return (
+    <Panel>
+      <h2 className="text-lg font-semibold">Backup</h2>
+      <p className="mt-1 mb-4 text-ink-2">
+        Seus dados ficam só neste aparelho. Gere um backup de vez em quando e guarde fora do celular (Drive, e-mail,
+        WhatsApp): se você trocar de celular ou desinstalar o app, é com ele que os dados voltam.
+      </p>
+      {error && (
+        <div className="mb-4">
+          <Alert tone="danger">{error}</Alert>
+        </div>
+      )}
+      <div className="flex flex-wrap gap-3">
+        <Button icon={<Download className="size-5" />} loading={exporting} loadingText="Gerando…" onClick={exportData}>
+          Gerar backup
+        </Button>
+        <Button variant="secondary" icon={<Upload className="size-5" />} onClick={() => input.current?.click()}>
+          Restaurar backup
+        </Button>
+        <input
+          ref={input}
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          aria-hidden="true"
+          tabIndex={-1}
+          onChange={(e) => void pickFile(e.target.files?.[0])}
+        />
+      </div>
+      <ConfirmDialog
+        open={pending !== null}
+        danger
+        title="Restaurar backup"
+        confirmLabel="Restaurar"
+        loading={restore.isPending}
+        onClose={() => setPending(null)}
+        onConfirm={() => pending && restore.mutate(pending.data)}
+      >
+        <p className="text-ink-2">
+          Os dados de agora serão trocados pelos do arquivo <strong className="text-ink">{pending?.name}</strong>. O
+          que foi cadastrado depois desse backup será perdido.
+        </p>
+      </ConfirmDialog>
     </Panel>
   )
 }
 
 function DangerZone() {
-  const navigate = useNavigate()
-  const client = useQueryClient()
   const [open, setOpen] = useState(false)
   const [confirm, setConfirm] = useState('')
-  const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const mutation = useMutation({
-    mutationFn: () => api.delete('/api/auth/me', { password }),
-    onSuccess: () => {
-      client.clear()
-      navigate('/entrar', { replace: true })
+    mutationFn: () => api.delete('/api/data'),
+    // Recarrega o app do zero: volta para as boas-vindas, com o tutorial de primeiro acesso.
+    onSuccess: async () => {
+      await flushData()
+      window.location.replace('/')
     },
-    onError: (e) => setError(e instanceof ApiError ? e.message : 'Não foi possível excluir.'),
+    onError: (e) => setError(e instanceof ApiError ? e.message : 'Não foi possível apagar.'),
   })
 
   return (
     <Panel className="border-danger/40">
-      <h2 className="text-lg font-semibold">Excluir conta</h2>
+      <h2 className="text-lg font-semibold">Apagar todos os dados</h2>
       <p className="mt-1 mb-4 text-ink-2">
-        Apaga sua conta e todos os seus dados financeiros: contas, cartões, lançamentos, parcelamentos e faturas.
+        Apaga tudo o que está guardado neste aparelho: contas, cartões, lançamentos, parcelamentos, faturas e categorias
+        criadas. O app volta a ficar como recém-instalado.
       </p>
       <Button variant="danger" onClick={() => setOpen(true)}>
-        Excluir minha conta
+        Apagar todos os dados
       </Button>
       <ConfirmDialog
         open={open}
         danger
-        title="Excluir conta"
-        confirmLabel="Excluir para sempre"
+        title="Apagar todos os dados"
+        confirmLabel="Apagar para sempre"
         loading={mutation.isPending}
         onClose={() => setOpen(false)}
         onConfirm={() => {
-          if (confirm !== 'EXCLUIR') {
-            setError('Digite EXCLUIR para confirmar.')
+          if (confirm !== 'APAGAR') {
+            setError('Digite APAGAR para confirmar.')
             return
           }
           mutation.mutate()
@@ -318,18 +512,15 @@ function DangerZone() {
       >
         <div className="flex flex-col gap-4 text-ink">
           <p className="text-ink-2">
-            Todos os seus dados serão apagados agora, sem possibilidade de recuperação (LGPD: direito à eliminação).
+            Os dados ficam só neste aparelho: depois de apagados, não há como recuperar.
           </p>
           {error && (
             <p role="alert" className="rounded-botao bg-danger-bg px-4 py-3 text-sm font-medium text-danger">
               {error}
             </p>
           )}
-          <Field label='Digite "EXCLUIR" para confirmar'>
+          <Field label='Digite "APAGAR" para confirmar'>
             {(id) => <Input id={id} value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" />}
-          </Field>
-          <Field label="Sua senha">
-            {(id) => <Input id={id} type="password" value={password} onChange={(e) => setPassword(e.target.value)} />}
           </Field>
         </div>
       </ConfirmDialog>

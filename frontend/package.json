@@ -1,5 +1,5 @@
 {
-  "name": "frontend",
+  "name": "florfin-offline",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -8,14 +8,18 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "build:apk": "CAPACITOR=1 tsc -b && CAPACITOR=1 vite build && cap sync android",
+    "build:apk": "tsc -b && vite build && cap sync android",
     "apk": "npm run build:apk && cd android && ./gradlew assembleDebug",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage --coverage.include='src/core/**' --coverage.include='src/db/**' --coverage.exclude='**/*.testutil.ts'"
   },
   "dependencies": {
     "@capacitor-community/sqlite": "^8.1.1",
     "@capacitor/android": "^9.1.1",
     "@capacitor/core": "^9.1.1",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/share": "^9.0.2",
+    "@capgo/capacitor-native-biometric": "^9.0.0",
     "@fontsource/montserrat": "^5.3.0",
     "@tanstack/react-query": "^5.108.4",
     "chart.js": "^4.6.2",
@@ -27,6 +31,7 @@
     "sql.js": "^1.17.0"
   },
   "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
     "@capacitor/cli": "^9.1.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.6",
@@ -34,11 +39,11 @@
     "@types/react-dom": "^19.3.0",
     "@types/sql.js": "^1.16.1",
     "@vitejs/plugin-react": "^6.3.0",
+    "@vitest/coverage-v8": "^5.1.2",
     "oxlint": "^1.94.0",
     "tailwindcss": "^4.3.5",
     "typescript": "~7.0.2",
     "vite": "^8.4.0",
-    "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.1.2"
   }
 }

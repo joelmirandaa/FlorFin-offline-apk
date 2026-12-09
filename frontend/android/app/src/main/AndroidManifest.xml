@@ -38,4 +38,6 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Desbloqueio com a digital (etapa 7). Não abre pedido de permissão para o usuário. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 </manifest>

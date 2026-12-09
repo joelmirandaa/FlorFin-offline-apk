@@ -17,6 +17,7 @@ import type {
 
 export const keys = {
   me: ['me'] as const,
+  lock: ['lock'] as const,
   categories: ['categories'] as const,
   accounts: ['accounts'] as const,
   cards: ['cards'] as const,
@@ -27,6 +28,21 @@ export const keys = {
   dashboard: (month: string) => ['dashboard', month] as const,
   calendar: (month: string) => ['calendar', month] as const,
   reports: (from: string, to: string) => ['reports', from, to] as const,
+}
+
+export interface LockState {
+  enabled: boolean
+  biometric: boolean
+  retryAfterSeconds?: number
+}
+
+export function useLockState() {
+  return useQuery({
+    queryKey: keys.lock,
+    queryFn: () => api.get<LockState>('/api/lock'),
+    retry: false,
+    staleTime: Infinity,
+  })
 }
 
 export function useMe() {
@@ -114,7 +130,7 @@ export function useFinanceMutation<TVariables, TResult = unknown>(fn: (variables
     mutationFn: fn,
     onSuccess: () =>
       client.invalidateQueries({
-        predicate: (query) => !['me', 'categories'].includes(String(query.queryKey[0])),
+        predicate: (query) => !['me', 'categories', 'lock'].includes(String(query.queryKey[0])),
       }),
   })
 }

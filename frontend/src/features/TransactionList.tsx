@@ -278,7 +278,7 @@ export function RowMenu({ items }: { items: (MenuItem | false | undefined | null
 
 /**
  * Marcar como paga ou recebida: pergunta a conta, o valor efetivo e a data, e mostra como o saldo da
- * conta fica. O backend recusa uma segunda baixa, então o valor nunca sai duas vezes.
+ * conta fica. A API local recusa uma segunda baixa, então o valor nunca sai duas vezes.
  */
 export function SettleDialog({ tx, onClose }: { tx: Transaction; onClose: () => void }) {
   const accounts = useAccounts()

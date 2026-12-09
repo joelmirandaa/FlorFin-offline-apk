@@ -16,7 +16,9 @@
     </style>
 
 
+    <!-- Abertura: no Android 12+ o sistema mostra o ícone (a flor) sobre o fundo creme; antes disso, a imagem splash. -->
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="android:background">@drawable/splash</item>
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
     </style>
 </resources>

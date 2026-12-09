@@ -1,4 +1,10 @@
-/** Cliente da API. Usa o cookie de sessão e envia o token CSRF em toda requisição que altera dados. */
+/**
+ * Cliente da API. Na versão offline não há servidor: cada chamada vai para a API local (src/core/localApi.ts), que
+ * lê e grava no SQLite do aparelho e responde com o mesmo JSON que o backend respondia. As telas não mudam.
+ */
+import { LocalApiError } from '../core/errors'
+import { createLocalApi, type LocalApi } from '../core/localApi'
+import { getDatabase } from '../db/database'
 
 export class ApiError extends Error {
   readonly status: number
@@ -11,64 +17,41 @@ export class ApiError extends Error {
   }
 }
 
-function readCookie(name: string): string | undefined {
-  return document.cookie
-    .split('; ')
-    .find((part) => part.startsWith(name + '='))
-    ?.split('=')[1]
-}
+let handler: Promise<LocalApi> | null = null
 
-let csrfReady: Promise<void> | null = null
-
-async function ensureCsrf(): Promise<void> {
-  if (readCookie('XSRF-TOKEN')) {
-    return
-  }
-  csrfReady ??= fetch('/api/csrf', { credentials: 'same-origin' }).then(() => undefined)
-  await csrfReady
-  csrfReady = null
+function localApi(): Promise<LocalApi> {
+  handler ??= getDatabase()
+    .then((db) => createLocalApi(db))
+    .catch((error: unknown) => {
+      handler = null
+      throw error
+    })
+  return handler
 }
 
 export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json' }
-  if (method !== 'GET') {
-    await ensureCsrf()
-    const token = readCookie('XSRF-TOKEN')
-    if (token) {
-      headers['X-XSRF-TOKEN'] = decodeURIComponent(token)
-    }
-  }
-  if (body !== undefined) {
-    headers['Content-Type'] = 'application/json'
-  }
-
-  let response: Response
+  let handle: LocalApi
   try {
-    response = await fetch(path, {
-      method,
-      headers,
-      credentials: 'same-origin',
-      body: body === undefined ? undefined : JSON.stringify(body),
-    })
-  } catch {
-    throw new ApiError(0, 'Não conseguimos falar com o servidor. Verifique sua conexão e tente de novo.')
+    handle = await localApi()
+  } catch (error) {
+    console.error('Não foi possível abrir o banco de dados', error)
+    throw new ApiError(0, 'Não conseguimos abrir os dados do aplicativo. Feche e abra o app de novo.')
   }
+  try {
+    const result = await handle(method, path, body)
+    // Passa pelo JSON como uma resposta de rede: as telas recebem uma cópia, sem campos vazios.
+    return (result === undefined ? undefined : JSON.parse(JSON.stringify(result))) as T
+  } catch (error) {
+    if (error instanceof LocalApiError) {
+      throw new ApiError(error.status, error.message, error.fields)
+    }
+    throw new ApiError(500, 'Algo deu errado. Tente de novo em instantes.')
+  }
+}
 
-  if (response.status === 204 || response.status === 202) {
-    return undefined as T
-  }
-  const data = await response.json().catch(() => null)
-  if (!response.ok) {
-    const message =
-      data?.message ??
-      (response.status === 401
-        ? 'Faça login para continuar.'
-        : response.status === 403
-          ? 'Sua sessão expirou. Recarregue a página e tente de novo.'
-          : 'Algo deu errado. Tente de novo em instantes.')
-    throw new ApiError(response.status, message, data?.fields ?? {})
-  }
-  return data as T
+/** Espera os dados serem gravados de vez. Use antes de recarregar a página. */
+export async function flushData(): Promise<void> {
+  await (await getDatabase()).flush()
 }
 
 export const api = {

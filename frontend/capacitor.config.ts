@@ -6,6 +6,11 @@ const config: CapacitorConfig = {
   appName: 'FlorFin',
   webDir: 'dist',
   backgroundColor: '#FBF5EE',
+  plugins: {
+    // O app ocupa a tela toda (edge-to-edge) e recebe a altura das barras do Android em --safe-area-inset-*,
+    // com o valor certo em qualquer versão do WebView. O CSS usa essas medidas para não ficar atrás das barras.
+    SystemBars: { insetsHandling: 'css', initialViewportFitValueHint: 'cover' },
+  },
 }
 
 export default config

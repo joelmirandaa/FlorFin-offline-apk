@@ -52,7 +52,7 @@ export function Modal({
           onClose()
         }
       }}
-      className="m-0 h-dvh max-h-dvh w-full max-w-full bg-surface text-ink backdrop:bg-noite/55 md:m-auto md:h-auto md:max-h-[90dvh] md:max-w-[560px] md:rounded-modal md:shadow-card"
+      className="m-0 h-dvh max-h-dvh w-full max-w-full bg-surface pt-[var(--inset-top)] pb-[var(--inset-bottom)] md:pt-0 md:pb-0 text-ink backdrop:bg-noite/55 md:m-auto md:h-auto md:max-h-[90dvh] md:max-w-[560px] md:rounded-modal md:shadow-card"
     >
       {open && (
         <div className="flex h-full flex-col">

@@ -8,7 +8,6 @@ import {
   Home,
   Landmark,
   Layers,
-  LogOut,
   Menu,
   Plus,
   ReceiptText,
@@ -16,14 +15,14 @@ import {
   X,
 } from 'lucide-react'
 import { Suspense, useState } from 'react'
-import { NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router'
-import { useQueryClient } from '@tanstack/react-query'
+import { NavLink, Outlet } from 'react-router'
 
-import { LogoHorizontal, LogoTipografico } from '../components/Logo'
-import { Button, IconButton, Skeleton, cx } from '../components/ui'
+import { LogoHorizontal } from '../components/Logo'
+import { Alert, Button, IconButton, Skeleton, cx } from '../components/ui'
+import { AppLockGate } from '../features/AppLock'
 import { OnboardingProvider, useOpenTutorial } from '../features/Onboarding'
 import { useTransactionForm } from '../features/TransactionForm'
-import { api } from '../lib/api'
+import { WelcomePage } from '../features/Welcome'
 import { usePrefs } from '../lib/prefs'
 import { useMe } from '../lib/queries'
 
@@ -69,32 +68,38 @@ function HelpButton() {
   )
 }
 
-function useLogout() {
-  const client = useQueryClient()
-  const navigate = useNavigate()
-  return async () => {
-    await api.post('/api/auth/logout').catch(() => undefined)
-    client.clear()
-    navigate('/entrar', { replace: true })
-  }
+export function AppLayout() {
+  return (
+    <AppLockGate>
+      <AppContent />
+    </AppLockGate>
+  )
 }
 
-export function AppLayout() {
+function AppContent() {
   const me = useMe()
-  const location = useLocation()
   const openForm = useTransactionForm()
-  const logout = useLogout()
   const [moreOpen, setMoreOpen] = useState(false)
 
   if (me.isPending) {
     return (
-      <div className="grid min-h-dvh place-items-center">
+      <div className="grid min-h-dvh place-items-center pt-[var(--inset-top)] pb-[var(--inset-bottom)]">
         <Skeleton className="h-12 w-48" />
       </div>
     )
   }
   if (me.isError) {
-    return <Navigate to="/entrar" replace state={{ from: location.pathname }} />
+    return (
+      <div className="grid min-h-dvh place-items-center px-6 pt-[var(--inset-top)] pb-[var(--inset-bottom)]">
+        <div className="max-w-sm">
+          <Alert tone="danger">{me.error.message}</Alert>
+        </div>
+      </div>
+    )
+  }
+  // Primeiro uso: sem conta nem senha, só o nome.
+  if (!me.data.name) {
+    return <WelcomePage />
   }
 
   return (
@@ -108,7 +113,7 @@ export function AppLayout() {
         </a>
 
         {/* Menu lateral (desktop) */}
-        <aside className="fixed inset-y-0 left-0 hidden w-[264px] flex-col border-r border-line bg-surface md:flex">
+        <aside className="fixed inset-y-0 left-0 hidden w-[calc(264px+var(--inset-left))] flex-col border-r border-line bg-surface pt-[var(--inset-top)] pb-[var(--inset-bottom)] pl-[var(--inset-left)] md:flex">
           <div className="flex h-[72px] items-center px-6">
             <NavLink to="/" aria-label="FlorFin, página inicial">
               <LogoHorizontal className="h-9" />
@@ -153,21 +158,15 @@ export function AppLayout() {
               <UserRound className="size-6" aria-hidden="true" />
               <span className="truncate">{me.data.name}</span>
             </NavLink>
-            <button
-              type="button"
-              onClick={logout}
-              className="flex h-11 w-full items-center gap-3 rounded-botao px-3 font-medium text-ink-2 hover:bg-hover hover:text-ink"
-            >
-              <LogOut className="size-6" aria-hidden="true" />
-              Sair
-            </button>
           </div>
         </aside>
 
         {/* Cabeçalho */}
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-line bg-bg/95 px-4 backdrop-blur md:h-16 md:px-8">
+        {/* O fundo do cabeçalho se estende por trás da barra de status; o conteúdo fica abaixo dela. */}
+        <header className="sticky top-0 z-30 border-b border-line bg-bg/95 pt-[var(--inset-top)] backdrop-blur">
+          <div className="flex h-14 items-center justify-between px-4 md:h-16 md:px-8">
           <NavLink to="/" aria-label="FlorFin, página inicial" className="md:hidden">
-            <LogoTipografico className="h-6" />
+            <LogoHorizontal className="h-8" />
           </NavLink>
           <span className="hidden md:block" />
           <div className="flex items-center gap-1">
@@ -182,9 +181,13 @@ export function AppLayout() {
               <UserRound className="size-5" />
             </NavLink>
           </div>
+          </div>
         </header>
 
-        <main id="conteudo" className="mx-auto w-full max-w-[1440px] px-4 pt-6 pb-28 md:px-8 md:pb-12">
+        <main
+          id="conteudo"
+          className="mx-auto w-full max-w-[1440px] px-4 pt-6 pb-[calc(7rem+var(--inset-bottom))] md:px-8 md:pb-[calc(3rem+var(--inset-bottom))]"
+        >
           <Suspense fallback={<PageSkeleton />}>
             <Outlet />
           </Suspense>
@@ -193,7 +196,7 @@ export function AppLayout() {
         {/* Barra inferior (celular) */}
         <nav
           aria-label="Atalhos"
-          className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface pr-[var(--inset-right)] pb-[var(--inset-bottom)] pl-[var(--inset-left)] md:hidden"
         >
           <ul className="grid h-16 grid-cols-5 items-center">
             <BottomLink to="/" label="Início" icon={Home} end />
@@ -231,7 +234,7 @@ export function AppLayout() {
               className="absolute inset-0 bg-noite/55"
               onClick={() => setMoreOpen(false)}
             />
-            <div className="absolute inset-x-0 bottom-0 rounded-t-modal bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+            <div className="absolute inset-x-0 bottom-0 rounded-t-modal bg-surface p-4 pb-[calc(1rem+var(--inset-bottom))]">
               <div className="mb-2 flex items-center justify-between">
                 <span className="font-semibold">Mais</span>
                 <IconButton label="Fechar" onClick={() => setMoreOpen(false)}>
@@ -253,16 +256,6 @@ export function AppLayout() {
                     </li>
                   ),
                 )}
-                <li>
-                  <button
-                    type="button"
-                    onClick={logout}
-                    className="flex h-12 w-full items-center gap-3 rounded-botao px-3 font-medium text-ink-2 hover:bg-hover"
-                  >
-                    <LogOut className="size-6" aria-hidden="true" />
-                    Sair
-                  </button>
-                </li>
               </ul>
             </div>
           </div>

@@ -1,3 +1,4 @@
+import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 
 export type Theme = 'auto' | 'claro' | 'escuro'
@@ -18,6 +19,10 @@ function applyTheme(theme: Theme) {
     theme === 'escuro' || (theme === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches)
   document.documentElement.classList.toggle('dark', dark)
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#120C09' : '#FBF5EE')
+  // No Android, ícones da barra de status claros no tema escuro e escuros no claro (segue o tema do app, não o do celular).
+  if (Capacitor.isNativePlatform()) {
+    void SystemBars.setStyle({ style: dark ? SystemBarsStyle.Dark : SystemBarsStyle.Light }).catch(() => undefined)
+  }
 }
 
 export function PrefsProvider({ children }: { children: ReactNode }) {

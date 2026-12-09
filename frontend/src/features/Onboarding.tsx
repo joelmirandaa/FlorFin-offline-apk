@@ -50,8 +50,8 @@ export function useOpenTutorial() {
 }
 
 /**
- * Tutorial de primeiro acesso: aparece sozinho para quem acabou de criar a conta e pode ser aberto de
- * novo pela ajuda. Concluir ou pular fica registrado no servidor, para não reaparecer em outro aparelho.
+ * Tutorial de primeiro acesso: aparece sozinho no primeiro uso do app e pode ser aberto de novo pela
+ * ajuda. Concluir ou pular fica registrado no banco do aparelho, para não reaparecer.
  */
 export function OnboardingProvider({ children }: { children: ReactNode }) {
   const me = useMe()
