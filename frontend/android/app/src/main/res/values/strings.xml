@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">FlorFin</string>
+    <string name="title_activity_main">FlorFin</string>
+    <string name="package_name">br.com.florfin.offline</string>
+    <string name="custom_url_scheme">br.com.florfin.offline</string>
+</resources>

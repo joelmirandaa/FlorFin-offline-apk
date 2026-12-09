@@ -8,6 +8,8 @@ export default defineConfig({
     react(),
     tailwindcss(),
     VitePWA({
+      // No APK o Capacitor já entrega os arquivos; service worker só atrapalharia as atualizações.
+      disable: process.env.CAPACITOR === '1',
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'tema.js', 'icons/apple-touch-icon.png', 'brand/*.svg'],
       manifest: {

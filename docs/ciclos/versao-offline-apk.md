@@ -74,15 +74,21 @@ APK (Capacitor)
 
 ## 5. Como gerar o APK (após a migração)
 
-Pré-requisitos: Node.js 22+, Android Studio (SDK e JDK).
+Pré-requisitos: Node.js 22+, Android SDK (o do Android Studio serve) e JDK 21. O caminho do SDK vai em
+`frontend/android/local.properties` (`sdk.dir=...`), que não é versionado.
 
 ```bash
 cd frontend
 npm install
-npm run build
-npx cap sync android
-cd android && ./gradlew assembleDebug   # APK em android/app/build/outputs/apk/debug/
+npm run apk   # build sem PWA + cap sync + gradlew assembleDebug
+# APK em frontend/android/app/build/outputs/apk/debug/app-debug.apk
 ```
+
+Se o Java padrão da máquina for mais novo que o 21, rode com `JAVA_HOME` apontando para o JDK 21.
+
+**Etapa 1 concluída (08/12/2026):** Capacitor 9 configurado (`frontend/capacitor.config.ts`, app id
+`br.com.florfin.offline`), projeto Android em `frontend/android` e APK de debug gerando. As telas ainda chamam a API
+antiga, então até a etapa 5 o app abre na tela de login sem conseguir falar com o servidor.
 
 Para distribuir fora do modo de teste, gerar um APK assinado (`assembleRelease`) com uma chave própria.
 
