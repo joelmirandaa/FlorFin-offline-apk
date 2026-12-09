@@ -34,10 +34,8 @@ O projeto está dividido em ciclos. Cada ciclo só começa depois que o anterior
 
 | Ciclo | Tema | O que entrega | Documento |
 |---|---|---|---|
-| Offline | Versão APK | App Android com SQLite local, sem servidor | [Versão Offline](docs/ciclos/versao-offline-apk.md) |
-| 1 | Aplicação financeira (MVP) | Cadastro e login; receitas, despesas, contas, cartões e parcelamentos; dashboard, calendário financeiro, relatórios; uso no celular | [Ciclo 1](docs/ciclos/ciclo-1-mvp.md) · [regras financeiras](docs/ciclos/ciclo-1-regras-financeiras.md) |
-| 2 | Assistente Flor | Assistente de IA no WhatsApp que transforma mensagens de texto ou áudio em lançamentos, sempre com confirmação do usuário | [Ciclo 2](docs/ciclos/ciclo-2-assistente-flor.md) |
-| 3 | Open Finance | Conexão com bancos pelo Open Finance Brasil, com consentimento do usuário, sincronização e conciliação de movimentações | [Ciclo 3](docs/ciclos/ciclo-3-open-finance.md) |
+| 1 | Aplicação financeira offline (APK) | App Android instalável com tudo incluso: receitas, despesas, contas, cartões e parcelamentos; painel, calendário financeiro e relatórios; banco SQLite no celular, sem login e sem servidor; backup por exportação de arquivo | [Versão Offline](docs/ciclos/versao-offline-apk.md) · [Ciclo 1](docs/ciclos/ciclo-1-mvp.md) · [regras financeiras](docs/ciclos/ciclo-1-regras-financeiras.md) |
+| 2 | Assistente Flor | Assistente virtual de IA que transforma mensagens de texto ou áudio em lançamentos, sempre com confirmação do usuário. A ligação com o WhatsApp ainda depende de um teste de viabilidade, já que receber mensagens exige um serviço online | [Ciclo 2](docs/ciclos/ciclo-2-assistente-flor.md) |
 
 ## Estrutura do repositório
 

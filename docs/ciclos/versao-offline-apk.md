@@ -89,7 +89,9 @@ Para distribuir fora do modo de teste, gerar um APK assinado (`assembleRelease`)
 ## 6. Riscos e decisões
 
 - **Dados só no aparelho:** o backup manual (etapa 6) é obrigatório antes de usar com dados reais.
-- **Ciclos 2 e 3** (Assistente Flor no WhatsApp e Open Finance) precisam de servidor. Ficam fora desta versão; se
-  voltarem, entram como um serviço de sincronização opcional.
+- **Ciclo 2 (Assistente Flor):** está nos planos desta versão, como assistente virtual de IA. A ligação com o WhatsApp
+  precisa de algum serviço online para receber as mensagens, então antes de implementar será feito um teste de
+  viabilidade (custo, onde roda e como os lançamentos chegam ao celular).
+- **Open Finance (antigo Ciclo 3):** fica fora desta versão, porque depende de servidor e de integrações pagas.
 - **Valores em centavos:** o Java usa `BigDecimal`; em TypeScript todo cálculo deve ser feito em centavos inteiros para
   evitar erro de arredondamento.
