@@ -102,7 +102,7 @@ export class FinanceService {
 
   async requireAccount(id: string): Promise<Account> {
     const account = await this.repo.account(id)
-    if (!account) throw new NotFoundError('Conta não encontrada.')
+    if (!account) throw new NotFoundError('Carteira não encontrada.')
     return account
   }
 
@@ -127,11 +127,25 @@ export class FinanceService {
 
   // ---------------------------------------------------------------- perfil
 
+  /**
+   * Salva o nome. No primeiro uso (ainda sem nome e sem carteiras), cria também as carteiras padrão: o dinheiro em
+   * espécie e a carteira onde cai o salário, zeradas. O usuário ajusta o saldo e o recebimento depois.
+   */
   async rename(name: string) {
     return this.tx(async () => {
       const profile = await this.repo.profile()
+      const firstUse = profile.name === '' && (await this.repo.accounts()).length === 0
       profile.name = name.trim()
       await this.repo.saveProfile(profile)
+      if (firstUse) {
+        const today = this.today()
+        for (const [walletName, type] of DEFAULT_WALLETS) {
+          await this.repo.saveAccount(
+            applyAccount(emptyAccount(), { name: walletName, institution: null, type, initialBalance: 0 as Cents,
+              balanceDate: today, income: null }),
+          )
+        }
+      }
       return profile
     })
   }
@@ -247,8 +261,8 @@ export class FinanceService {
       const account = await this.requireAccount(id)
       if ((await this.repo.hasSettledInAccount(id)) || (await this.repo.hasPaymentFromAccount(id))) {
         throw new BusinessError(
-          'Esta conta já tem pagamentos ou recebimentos registrados. Para manter o histórico e os saldos corretos, ' +
-            'arquive a conta em vez de excluir.',
+          'Esta carteira já tem pagamentos ou recebimentos registrados. Para manter o histórico e os saldos corretos, ' +
+            'arquive a carteira em vez de excluir.',
         )
       }
       if (account.incomeSeriesId) {
@@ -366,7 +380,8 @@ export class FinanceService {
       if (card && data.settled) throw new BusinessError('Compras no cartão são pagas pela fatura.')
       const categoryId = await this.optionalCategory(data.categoryId, data.kind)
       const accountId = await this.optionalAccount(data.accountId)
-      if (data.settled && accountId === null) throw new BusinessError('Escolha a conta em que o valor entrou ou saiu.')
+      if (data.kind === 'RECEITA') requireOneOffIncome(accountId, frequency, data.settled)
+      if (data.settled && accountId === null) throw new BusinessError('Escolha a carteira em que o valor entrou ou saiu.')
       const settledDate = data.settledDate ?? this.today()
       if (data.settled) this.requireNotFuture(settledDate)
 
@@ -500,7 +515,7 @@ export class FinanceService {
         )
       }
       const chosen = accountId ?? tx.accountId
-      if (chosen === null) throw new BusinessError('Escolha a conta em que o valor entrou ou saiu.')
+      if (chosen === null) throw new BusinessError('Escolha a carteira em que o valor entrou ou saiu.')
       const account = (await this.requireAccount(chosen)).id
       if (amount !== null) tx.amount = amount
       const settledDate = date ?? this.today()
@@ -638,6 +653,26 @@ function newTransaction(kind: Kind): Transaction {
   }
 }
 
+/** Carteiras com que todo usuário começa. */
+const DEFAULT_WALLETS: [string, AccountType][] = [
+  ['Dinheiro em espécie', 'DINHEIRO'],
+  ['Salário', 'CORRENTE'],
+]
+
+/**
+ * Receita lançada à mão é sempre avulsa (um Pix, um trabalho extra): registrada quando o dinheiro entra, numa carteira,
+ * sem repetição. O que entra regularmente (salário, auxílio) é configurado na carteira.
+ */
+function requireOneOffIncome(accountId: string | null, frequency: Frequency, settled: boolean): void {
+  if (accountId === null) throw new BusinessError('Escolha a carteira em que o dinheiro entrou.')
+  if (frequency !== 'UNICA') {
+    throw new BusinessError(
+      'Receitas avulsas não se repetem. Para um valor regular, como salário ou auxílio, configure o recebimento na carteira.',
+    )
+  }
+  if (!settled) throw new BusinessError('Registre a receita quando o dinheiro entrar, com a data em que você recebeu.')
+}
+
 function settle(tx: Transaction, date: LocalDate, accountId: string | null): void {
   tx.status = 'CONCLUIDA'
   tx.settledDate = date
@@ -685,9 +720,7 @@ function validateIncome(account: Account, income: IncomeData, checkBalanceDate: 
     throw new BusinessError('Escolha se o recebimento é semanal, quinzenal ou mensal.')
   }
   if (checkBalanceDate && income.date < account.balanceDate) {
-    throw new BusinessError(
-      'O recebimento precisa ser a partir da data do saldo informado: o que entrou antes já está nesse saldo.',
-    )
+    throw new BusinessError('O próximo recebimento precisa ser de hoje em diante: o que já entrou está no saldo atual.')
   }
 }
 
@@ -703,7 +736,7 @@ function sameIncome(account: Account, income: IncomeData): boolean {
 
 function incomeDescription(account: Account, income: IncomeData): string {
   const text = income.description === null || income.description.trim() === ''
-    ? `Recebimento ${account.name}`
+    ? account.name // sem descrição, o recebimento leva o nome da carteira (ex.: "Salário")
     : income.description.trim()
   return text.length > 120 ? text.slice(0, 120) : text
 }

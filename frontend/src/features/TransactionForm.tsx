@@ -85,7 +85,7 @@ function NewEntryChooser({ onClose, onChoose }: { onClose: () => void; onChoose:
         {option(
           'RECEITA',
           'Adicionar receita',
-          'Salário e qualquer dinheiro que entrar.',
+          'Dinheiro avulso que entrou: um Pix, um trabalho extra, uma venda.',
           <ArrowDownLeft className="size-6 text-success" aria-hidden="true" />,
         )}
       </div>
@@ -94,7 +94,6 @@ function NewEntryChooser({ onClose, onChoose }: { onClose: () => void; onChoose:
 }
 
 const expenseFrequencies: Frequency[] = ['UNICA', 'SEMANAL', 'MENSAL', 'ANUAL']
-const incomeFrequencies: Frequency[] = ['UNICA', 'SEMANAL', 'QUINZENAL', 'MENSAL', 'ANUAL']
 const repeatLabel: Record<Frequency, string> = {
   UNICA: 'Não se repete',
   SEMANAL: 'Semanal',
@@ -107,6 +106,8 @@ function TransactionForm({ options, onClose }: { options: OpenOptions & { kind: 
   const editing = options.editing
   const kind = options.kind
   const income = kind === 'RECEITA'
+  // Receita nova é sempre avulsa: já recebida, numa carteira, sem repetição. O salário fica na carteira.
+  const oneOffIncome = income && !editing
   const toast = useToast()
   const categories = useCategories()
   const accounts = useAccounts()
@@ -127,7 +128,13 @@ function TransactionForm({ options, onClose }: { options: OpenOptions & { kind: 
         : (options.paymentMethod ?? ''),
   )
   const [frequency, setFrequency] = useState<Frequency>('UNICA')
-  const [settled, setSettled] = useState(false)
+  const [settledChoice, setSettled] = useState(false)
+  const settled = oneOffIncome || settledChoice
+  // Na receita avulsa a carteira é obrigatória: sem escolha feita, sugere a primeira.
+  const selectedMethod =
+    oneOffIncome && !paymentMethod.startsWith('account:') && activeAccounts.length > 0
+      ? `account:${activeAccounts[0].id}`
+      : paymentMethod
   const [scope, setScope] = useState<Scope>('ONE')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState<string | null>(null)
@@ -158,12 +165,14 @@ function TransactionForm({ options, onClose }: { options: OpenOptions & { kind: 
     if (!date) {
       nextErrors.date = 'Informe a data.'
     }
-    if ((settled || editingDone) && !paymentMethod.startsWith('account:')) {
+    if ((settled || editingDone) && !selectedMethod.startsWith('account:')) {
       nextErrors.paymentMethod = income
-        ? 'Escolha a conta em que o valor entrou.'
-        : 'Escolha a conta de onde o valor saiu.'
+        ? 'Escolha a carteira em que o valor entrou.'
+        : 'Escolha a carteira de onde o valor saiu.'
     }
-    if (settled && date > today()) {
+    if (oneOffIncome && date > today()) {
+      nextErrors.date = 'Registre a receita quando o dinheiro entrar: a data não pode ser no futuro.'
+    } else if (settled && date > today()) {
       nextErrors.date = 'Para marcar como já pago ou recebido, a data não pode ser no futuro.'
     }
     setErrors(nextErrors)
@@ -171,7 +180,7 @@ function TransactionForm({ options, onClose }: { options: OpenOptions & { kind: 
       return
     }
     setFormError(null)
-    const [type, id] = paymentMethod.split(':')
+    const [type, id] = selectedMethod.split(':')
     mutation.mutate(
       {
         kind,
@@ -192,8 +201,8 @@ function TransactionForm({ options, onClose }: { options: OpenOptions & { kind: 
               ? 'Lançamento atualizado. Saldos e indicadores já foram recalculados.'
               : settled
                 ? income
-                  ? 'Receita salva. O saldo da conta foi atualizado.'
-                  : 'Despesa salva e paga. O saldo da conta foi atualizado.'
+                  ? 'Receita registrada. O valor já entrou no saldo da carteira.'
+                  : 'Despesa salva e paga. O saldo da carteira foi atualizado.'
                 : income
                   ? 'Receita prevista salva. Ela entra no saldo quando você confirmar o recebimento.'
                   : frequency !== 'UNICA'
@@ -248,12 +257,19 @@ function TransactionForm({ options, onClose }: { options: OpenOptions & { kind: 
             </p>
           )}
 
+          {oneOffIncome && (
+            <p className="rounded-botao bg-section px-4 py-3 text-sm text-ink-2">
+              Use para dinheiro avulso que já entrou, como um Pix ou um trabalho extra. O valor soma no saldo da carteira
+              escolhida. Salário e auxílio são configurados na própria carteira.
+            </p>
+          )}
+
           {editingDone && editing && (
             <p className="rounded-botao bg-section px-4 py-3 text-sm text-ink-2">
               {income ? 'Recebida' : 'Paga'}
               {editing.settledDate ? ` em ${shortDate(editing.settledDate)}` : ''}
-              {settledAccount ? `, ${income ? 'na conta' : 'com a conta'} ${settledAccount}` : ''}. Mudar o valor ou a
-              conta ajusta o saldo automaticamente.
+              {settledAccount ? `, ${income ? 'na carteira' : 'com a carteira'} ${settledAccount}` : ''}. Mudar o valor ou a
+              carteira ajusta o saldo automaticamente.
             </p>
           )}
 
@@ -265,7 +281,7 @@ function TransactionForm({ options, onClose }: { options: OpenOptions & { kind: 
                 aria-invalid={Boolean(errors.description)}
                 value={description}
                 maxLength={120}
-                placeholder={income ? 'Ex.: Salário' : 'Ex.: Internet'}
+                placeholder={income ? 'Ex.: Manutenção de computador' : 'Ex.: Internet'}
                 onChange={(e) => setDescription(e.target.value)}
               />
             )}
@@ -291,7 +307,7 @@ function TransactionForm({ options, onClose }: { options: OpenOptions & { kind: 
               )}
             </Field>
             <Field
-              label={isCard ? 'Data da compra' : income ? (settled ? 'Data do recebimento' : 'Data prevista') : 'Vencimento'}
+              label={isCard ? 'Data da compra' : income ? (settled ? 'Data em que você recebeu' : 'Data prevista') : 'Vencimento'}
               error={errors.date}
             >
               {(id, describedBy) => (
@@ -301,6 +317,7 @@ function TransactionForm({ options, onClose }: { options: OpenOptions & { kind: 
                   aria-describedby={describedBy}
                   aria-invalid={Boolean(errors.date)}
                   value={date}
+                  max={oneOffIncome ? today() : undefined}
                   onChange={(e) => setDate(e.target.value)}
                 />
               )}
@@ -321,16 +338,16 @@ function TransactionForm({ options, onClose }: { options: OpenOptions & { kind: 
           </Field>
 
           <Field
-            label={income ? 'Conta de destino' : 'Forma de pagamento'}
+            label={income ? 'Carteira onde o dinheiro entrou' : 'Forma de pagamento'}
             optional={!settled && !editingDone}
             error={errors.paymentMethod ?? errors.accountId ?? errors.cardId}
             help={
               isCard
-                ? 'Compras no cartão entram na fatura e só saem da conta quando a fatura for paga.'
+                ? 'Compras no cartão entram na fatura e só saem da carteira quando a fatura for paga.'
                 : activeAccounts.length === 0
-                  ? 'Cadastre uma conta em Contas para registrar onde o dinheiro entra e sai.'
+                  ? 'Cadastre uma carteira em Carteiras para registrar onde o dinheiro entra e sai.'
                   : !income && paymentMethod.startsWith('account:') && !settled && !editingDone
-                    ? 'Sugestão de conta para o pagamento. Ao marcar como paga, você confirma de qual conta saiu.'
+                    ? 'Sugestão de carteira para o pagamento. Ao marcar como paga, você confirma de qual carteira saiu.'
                     : undefined
             }
           >
@@ -339,7 +356,7 @@ function TransactionForm({ options, onClose }: { options: OpenOptions & { kind: 
                 id={id}
                 aria-describedby={describedBy}
                 aria-invalid={Boolean(errors.paymentMethod)}
-                value={paymentMethod}
+                value={selectedMethod}
                 disabled={isInstallment}
                 onChange={(e) => {
                   setPaymentMethod(e.target.value)
@@ -348,9 +365,9 @@ function TransactionForm({ options, onClose }: { options: OpenOptions & { kind: 
                   }
                 }}
               >
-                {!editingDone && <option value="">Definir depois</option>}
+                {!editingDone && !oneOffIncome && <option value="">Definir depois</option>}
                 {activeAccounts.length > 0 && (
-                  <optgroup label="Contas">
+                  <optgroup label="Carteiras">
                     {activeAccounts.map((account) => (
                       <option key={account.id} value={`account:${account.id}`}>
                         {account.name}
@@ -371,7 +388,7 @@ function TransactionForm({ options, onClose }: { options: OpenOptions & { kind: 
             )}
           </Field>
 
-          {!editing && (
+          {!editing && !income && (
             <Field
               label="Repetição"
               help={
@@ -387,7 +404,7 @@ function TransactionForm({ options, onClose }: { options: OpenOptions & { kind: 
                   value={frequency}
                   onChange={(e) => setFrequency(e.target.value as Frequency)}
                 >
-                  {(income ? incomeFrequencies : expenseFrequencies).map((value) => (
+                  {expenseFrequencies.map((value) => (
                     <option key={value} value={value}>
                       {repeatLabel[value]}
                     </option>
@@ -397,12 +414,12 @@ function TransactionForm({ options, onClose }: { options: OpenOptions & { kind: 
             </Field>
           )}
 
-          {!editing && !isCard && (
+          {!editing && !isCard && !income && (
             <label className="flex min-h-11 cursor-pointer items-center gap-3">
               <input
                 type="checkbox"
                 className="size-5 accent-[var(--c-brand)]"
-                checked={settled}
+                checked={settledChoice}
                 onChange={(e) => setSettled(e.target.checked)}
               />
               <span>
