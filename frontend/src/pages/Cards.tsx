@@ -350,14 +350,14 @@ function PayInvoiceDialog({
   function submit(event: FormEvent) {
     event.preventDefault()
     if (!accountId) {
-      setError('Escolha a conta.')
+      setError('Escolha a carteira.')
       return
     }
     mutation.mutate(
       { accountId, paidDate },
       {
         onSuccess: () => {
-          toast('Fatura paga. O valor saiu da conta escolhida.')
+          toast('Fatura paga. O valor saiu da carteira escolhida.')
           onClose()
         },
         onError: (e) => setError(e instanceof ApiError ? e.message : 'Não foi possível salvar.'),
@@ -391,10 +391,10 @@ function PayInvoiceDialog({
             {error}
           </p>
         )}
-        <Field label="Pago com qual conta">
+        <Field label="Pago com qual carteira">
           {(id) => (
             <Select id={id} value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-              <option value="">Escolha a conta</option>
+              <option value="">Escolha a carteira</option>
               {active.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
@@ -415,7 +415,6 @@ function CardForm({ card, onClose }: { card: Card | null; onClose: () => void })
   const toast = useToast()
   const accounts = useAccounts()
   const [name, setName] = useState(card?.name ?? '')
-  const [institution, setInstitution] = useState(card?.institution ?? '')
   const [limit, setLimit] = useState(moneyInput(card?.creditLimit))
   const [closingDay, setClosingDay] = useState(String(card?.closingDay ?? ''))
   const [dueDay, setDueDay] = useState(String(card?.dueDay ?? ''))
@@ -431,14 +430,15 @@ function CardForm({ card, onClose }: { card: Card | null; onClose: () => void })
     const closing = Number(closingDay)
     const due = Number(dueDay)
     const next: Record<string, string> = {}
-    if (!name.trim()) next.name = 'Informe o nome.'
+    if (!name.trim()) next.name = 'Informe o nome do cartão.'
     if (value === null || value < 0) next.creditLimit = 'Informe o limite.'
     if (!Number.isInteger(closing) || closing < 1 || closing > 31) next.closingDay = 'Use um dia de 1 a 31.'
     if (!Number.isInteger(due) || due < 1 || due > 31) next.dueDay = 'Use um dia de 1 a 31.'
     setErrors(next)
     if (Object.keys(next).length) return
     mutation.mutate(
-      { name, institution, creditLimit: value, closingDay: closing, dueDay: due, paymentAccountId: paymentAccountId || null },
+      // O nome já é a instituição (Nubank, PicPay…); a instituição antiga, se houver, é mantida.
+      { name: name.trim(), institution: card?.institution ?? null, creditLimit: value, closingDay: closing, dueDay: due, paymentAccountId: paymentAccountId || null },
       {
         onSuccess: () => {
           toast(card ? 'Cartão atualizado.' : 'Cartão cadastrado.')
@@ -471,24 +471,25 @@ function CardForm({ card, onClose }: { card: Card | null; onClose: () => void })
             {errors.form}
           </p>
         )}
-        <div className="grid gap-5 md:grid-cols-2">
-          <Field label="Nome" error={errors.name}>
-            {(id, d) => (
-              <Input
-                id={id}
-                aria-describedby={d}
-                aria-invalid={Boolean(errors.name)}
-                placeholder="Ex.: Cartão roxo"
-                value={name}
-                maxLength={80}
-                onChange={(e) => setName(e.target.value)}
-              />
-            )}
-          </Field>
-          <Field label="Instituição" optional>
-            {(id) => <Input id={id} value={institution} maxLength={80} onChange={(e) => setInstitution(e.target.value)} />}
-          </Field>
-        </div>
+        {!card && (
+          <p className="rounded-botao bg-section px-4 py-3 text-sm text-ink-2">
+            Cadastre aqui seus cartões de crédito para acompanhar o limite e saber quando a fatura fecha e vence. Cartão de
+            débito é uma carteira: cadastre em Carteiras.
+          </p>
+        )}
+        <Field label="Nome do cartão" error={errors.name} help="Use o nome do banco ou da instituição do cartão.">
+          {(id, d) => (
+            <Input
+              id={id}
+              aria-describedby={d}
+              aria-invalid={Boolean(errors.name)}
+              placeholder="Ex.: Nubank, PicPay, Banco do Brasil"
+              value={name}
+              maxLength={80}
+              onChange={(e) => setName(e.target.value)}
+            />
+          )}
+        </Field>
         <Field label="Limite total" error={errors.creditLimit}>
           {(id, d) => (
             <MoneyInput
@@ -527,7 +528,7 @@ function CardForm({ card, onClose }: { card: Card | null; onClose: () => void })
             )}
           </Field>
         </div>
-        <Field label="Conta que paga a fatura" optional help="Sugerida ao marcar a fatura como paga.">
+        <Field label="Carteira que paga a fatura" optional help="Sugerida ao marcar a fatura como paga.">
           {(id, d) => (
             <Select id={id} aria-describedby={d} value={paymentAccountId} onChange={(e) => setPaymentAccountId(e.target.value)}>
               <option value="">Escolher na hora</option>
