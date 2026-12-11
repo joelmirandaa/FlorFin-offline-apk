@@ -1,5 +1,15 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowDownLeft, BarChart3, CalendarDays, CreditCard, Landmark, ReceiptText, Sprout } from 'lucide-react'
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  BarChart3,
+  CalendarDays,
+  CreditCard,
+  Home,
+  Layers,
+  ReceiptText,
+  Wallet,
+} from 'lucide-react'
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 
@@ -9,35 +19,66 @@ import { api } from '../lib/api'
 import { keys, useMe } from '../lib/queries'
 import type { Me } from '../lib/types'
 
-const STEPS: { title: string; text: string; icon: typeof Landmark }[] = [
+/** Um passo por função: o que ela faz (text) e como usar (how). No celular, o que não está na barra fica em "Mais". */
+const STEPS: { title: string; text: string; how: string; icon: typeof Wallet }[] = [
   {
-    title: 'Cadastre suas contas',
-    text: 'Aqui você adiciona suas contas bancárias, informa onde recebe seu dinheiro e configura os recebimentos recorrentes.',
-    icon: Landmark,
+    title: 'Início: seu mês num olhar',
+    text: 'O Início mostra quanto você tem nas carteiras, quanto já está comprometido com contas e faturas e quanto ainda pode gastar no mês.',
+    how: 'É a primeira tela da barra de baixo. Use as setas no topo para ver outros meses.',
+    icon: Home,
   },
   {
-    title: 'Cadastre seus cartões',
-    text: 'Aqui você adiciona seus cartões de crédito, acompanha seus limites e controla suas faturas.',
-    icon: CreditCard,
+    title: 'Carteiras: onde seu dinheiro fica',
+    text: 'Uma carteira é onde o seu dinheiro entra e fica. Você já começa com duas: Dinheiro em espécie e Salário. Crie outras para um auxílio, trabalhos extras ou o cartão de débito.',
+    how: 'Abra Carteiras (no celular, em Mais), toque no lápis de uma carteira e informe o saldo de hoje.',
+    icon: Wallet,
   },
   {
-    title: 'Registre suas despesas',
-    text: 'Aqui você cadastra suas contas mensais, compras, assinaturas e outros compromissos financeiros.',
+    title: 'Salário e auxílio entram sozinhos',
+    text: 'Na carteira que recebe um valor regular, marque "Esta carteira recebe um valor regular" e informe quanto, a frequência e o dia em que costuma cair.',
+    how: 'Todo mês o valor aparece como previsto. Quando cair, confirme o recebimento e ele soma no saldo.',
+    icon: Wallet,
+  },
+  {
+    title: 'Lançamentos: tudo que entra e sai',
+    text: 'O botão + no centro da barra abre os seus Lançamentos: a lista do mês com despesas e receitas, o que já foi pago e o que falta.',
+    how: 'Lá em cima estão os botões Nova despesa e Nova receita. Toque num lançamento para editar ou marcar como pago.',
     icon: ReceiptText,
   },
   {
-    title: 'Adicione suas receitas',
-    text: 'Aqui você registra seu salário e qualquer dinheiro extra que receber durante o mês.',
+    title: 'Despesas: contas, compras e assinaturas',
+    text: 'Registre cada gasto com o valor, o vencimento e de onde o dinheiro sai: uma carteira ou um cartão de crédito.',
+    how: 'Conta que se repete, como internet ou aluguel? Escolha a repetição e os próximos meses já aparecem.',
+    icon: ArrowUpRight,
+  },
+  {
+    title: 'Receitas: dinheiro avulso',
+    text: 'Recebeu um Pix, fez um trabalho extra ou vendeu algo? Registre como receita, com a data em que recebeu e a carteira onde o dinheiro entrou.',
+    how: 'O valor soma no saldo na hora. Salário e auxílio não entram aqui: eles vêm da carteira.',
     icon: ArrowDownLeft,
   },
   {
-    title: 'Acompanhe seu calendário',
-    text: 'Aqui você acompanha suas despesas, identifica o que já foi pago e visualiza o que ainda precisa pagar.',
+    title: 'Cartões de crédito',
+    text: 'Cadastre o cartão com o nome do banco (Nubank, PicPay, Banco do Brasil…), o limite e os dias de fechamento e vencimento.',
+    how: 'Em Cartões (no celular, em Mais) você acompanha o limite disponível e cada fatura. Compras no cartão só saem da carteira quando você paga a fatura.',
+    icon: CreditCard,
+  },
+  {
+    title: 'Parcelamentos',
+    text: 'Comprou parcelado? Informe o total e o número de parcelas e a FlorFin distribui cada parcela no mês certo.',
+    how: 'Fica na barra de baixo, ao lado do Início. Lá você vê quanto já pagou e quanto falta.',
+    icon: Layers,
+  },
+  {
+    title: 'Calendário',
+    text: 'Veja dia a dia o que vence, o que você vai receber e o que já foi pago.',
+    how: 'Fica na barra de baixo. Toque num dia para ver os lançamentos dele.',
     icon: CalendarDays,
   },
   {
-    title: 'Consulte seus relatórios',
-    text: 'Aqui você acompanha seus gastos, receitas e a evolução da sua organização financeira.',
+    title: 'Relatórios',
+    text: 'Descubra para onde vai o seu dinheiro: gastos por categoria e a evolução de receitas e despesas mês a mês.',
+    how: 'Abra Relatórios (no celular, em Mais).',
     icon: BarChart3,
   },
 ]
@@ -81,7 +122,6 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
   }
 
   const current = STEPS[step]
-  const Icon = done ? Sprout : current.icon
 
   return (
     <TutorialContext.Provider
@@ -115,15 +155,25 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
           }
         >
           <div className="flex flex-col items-center gap-4 py-4 text-center" aria-live="polite">
-            <span className="gradiente-botao inline-flex size-16 items-center justify-center rounded-full text-white shadow-raised">
-              <Icon className="size-8" aria-hidden="true" />
-            </span>
+            {done ? (
+              <img src="/brand/a-symbol.svg" alt="" aria-hidden="true" className="size-20" />
+            ) : (
+              <span className="gradiente-botao inline-flex size-16 items-center justify-center rounded-full text-white shadow-raised">
+                <current.icon className="size-8" aria-hidden="true" />
+              </span>
+            )}
             <h3 className="text-xl font-semibold">{done ? 'Seu jardim está pronto para florescer' : current.title}</h3>
             <p className="max-w-sm text-ink-2">
               {done
-                ? 'Comece cadastrando suas contas. Você pode rever este tutorial quando quiser, pelo botão de ajuda.'
+                ? 'Comece pelas carteiras: informe o saldo de hoje e configure o salário. Você pode rever este tutorial quando quiser, pelo botão de ajuda.'
                 : current.text}
             </p>
+            {!done && (
+              <p className="max-w-sm rounded-botao bg-section px-4 py-3 text-left text-sm">
+                <span className="font-semibold">Como usar: </span>
+                {current.how}
+              </p>
+            )}
             {!done && (
               <ol className="mt-2 flex gap-2" aria-label="Etapas">
                 {STEPS.map((item, index) => (
