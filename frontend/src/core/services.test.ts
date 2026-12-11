@@ -111,7 +111,7 @@ describe('contas', () => {
     const account = await ok('POST', '/api/accounts', salaryAccount({ amount: 250, date: TODAY, recurring: false }))
     const list = await ok('GET', `/api/transactions?accountId=${account.id}`)
     expect(list).toHaveLength(1)
-    expect(list[0]).toMatchObject({ description: 'Recebimento Banco', amount: 250, status: 'PREVISTA', frequency: 'UNICA' })
+    expect(list[0]).toMatchObject({ description: 'Banco', amount: 250, status: 'PREVISTA', frequency: 'UNICA' })
     expect(list[0].seriesId).toBeUndefined()
     expect(account.recurringIncome).toBeUndefined()
   })
@@ -143,7 +143,7 @@ describe('contas', () => {
     expect(await message('POST', '/api/accounts', salaryAccount({ ...base, frequency: 'ANUAL' })))
       .toBe('Escolha se o recebimento é semanal, quinzenal ou mensal.')
     expect(await message('POST', '/api/accounts', salaryAccount({ ...base, frequency: 'MENSAL', date: addDays(TODAY, -1) })))
-      .toMatch(/a partir da data do saldo/)
+      .toMatch(/de hoje em diante/)
     expect(await message('POST', '/api/accounts', salaryAccount({ recurring: true, frequency: 'MENSAL', date: TODAY })))
       .toBe('Informe o valor do recebimento.')
     expect((await send('POST', '/api/accounts', salaryAccount({ ...base, amount: 0 }))).body.fields)
@@ -211,7 +211,7 @@ describe('cartões', () => {
     expect(await message('POST', `/api/cards/${card}/invoices/2026-10/payment`, { accountId: account, paidDate: addDays(TODAY, 1) }))
       .toBe('A data do pagamento não pode ser no futuro.')
     expect((await send('POST', `/api/cards/${card}/invoices/2026-10/payment`, {})).body.fields)
-      .toEqual({ accountId: 'Escolha a conta.', paidDate: 'Informe a data.' })
+      .toEqual({ accountId: 'Escolha a carteira.', paidDate: 'Informe a data.' })
     expect(await message('DELETE', `/api/cards/${card}/invoices/2026-10/payment`)).toBe('Esta fatura não tem pagamento registrado.')
 
     const paid = await ok('POST', `/api/cards/${card}/invoices/2026-10/payment`, { accountId: account, paidDate: TODAY })
@@ -302,7 +302,7 @@ describe('edição de lançamentos', () => {
     const [purchase] = await ok('POST', '/api/transactions', { kind: 'DESPESA', description: 'X', amount: 10, date: TODAY, cardId: card })
     expect(await message('POST', `/api/transactions/${purchase.id}/settle`, {})).toBe('Compras no cartão são pagas pela fatura.')
     const [loose] = await ok('POST', '/api/transactions', { kind: 'DESPESA', description: 'X', amount: 10, date: TODAY })
-    expect(await message('POST', `/api/transactions/${loose.id}/settle`, {})).toBe('Escolha a conta em que o valor entrou ou saiu.')
+    expect(await message('POST', `/api/transactions/${loose.id}/settle`, {})).toBe('Escolha a carteira em que o valor entrou ou saiu.')
   })
 
   it('criar já pago marca só a primeira ocorrência', async () => {
@@ -312,7 +312,7 @@ describe('edição de lançamentos', () => {
     })
     expect(created.map((tx: Json) => tx.status)).toEqual(['PAGA', ...Array(11).fill('PENDENTE')])
     expect(await message('POST', '/api/transactions', { kind: 'DESPESA', description: 'X', amount: 1, date: TODAY, settled: true }))
-      .toBe('Escolha a conta em que o valor entrou ou saiu.')
+      .toBe('Escolha a carteira em que o valor entrou ou saiu.')
   })
 
   it('filtra a lista por status, texto e categoria', async () => {
@@ -397,5 +397,44 @@ describe('painel', () => {
     expect((await ok('GET', '/api/transactions'))[0].status).toBe('PENDENTE')
     t.setToday('2026-12-11')
     expect((await ok('GET', '/api/transactions'))[0].status).toBe('ATRASADA')
+  })
+})
+
+describe('carteiras e receitas avulsas', () => {
+  it('o primeiro uso cria as carteiras padrão zeradas, uma vez só', async () => {
+    await ok('PATCH', '/api/auth/me', { name: 'Joel' })
+    const accounts = await ok('GET', '/api/accounts')
+    expect(accounts.map((a: Json) => [a.name, a.type, a.balance, a.balanceDate])).toEqual(
+      expect.arrayContaining([
+        ['Dinheiro em espécie', 'DINHEIRO', 0, TODAY],
+        ['Salário', 'CORRENTE', 0, TODAY],
+      ]),
+    )
+    await ok('PATCH', '/api/auth/me', { name: 'Joel Miranda' })
+    expect(await ok('GET', '/api/accounts')).toHaveLength(2)
+  })
+
+  it('carteira sem data do saldo usa hoje e o recebimento leva o nome da carteira', async () => {
+    const account = await ok('POST', '/api/accounts', {
+      name: 'Auxílio faculdade', type: 'CORRENTE', initialBalance: 100,
+      income: { amount: 400, date: TODAY, recurring: true, frequency: 'MENSAL' },
+    })
+    expect(account.balanceDate).toBe(TODAY)
+    expect(account.recurringIncome.description).toBe('Auxílio faculdade')
+  })
+
+  it('receita manual é avulsa, recebida e numa carteira', async () => {
+    const account = (await ok('POST', '/api/accounts', { name: 'Extras', type: 'CORRENTE', initialBalance: 1000 })).id
+    const income = { kind: 'RECEITA', description: 'Manutenção', amount: 200, date: TODAY }
+    expect(await message('POST', '/api/transactions', { ...income, settled: true, settledDate: TODAY }))
+      .toBe('Escolha a carteira em que o dinheiro entrou.')
+    expect(await message('POST', '/api/transactions', { ...income, accountId: account, frequency: 'MENSAL', settled: true }))
+      .toMatch(/não se repetem/)
+    expect(await message('POST', '/api/transactions', { ...income, accountId: account }))
+      .toMatch(/quando o dinheiro entrar/)
+
+    await ok('POST', '/api/transactions', { ...income, accountId: account, settled: true, settledDate: TODAY })
+    const accounts = await ok('GET', '/api/accounts')
+    expect(accounts.find((a: Json) => a.id === account).balance).toBe(1200)
   })
 })
