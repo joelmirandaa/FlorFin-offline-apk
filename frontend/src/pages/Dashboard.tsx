@@ -68,7 +68,7 @@ function BalanceHero({ data }: { data: Dashboard }) {
       {hasAvailable && (
         <dl className="mt-6 grid gap-4 text-sm sm:grid-cols-2">
           <div className="rounded-botao bg-white/10 px-4 py-3">
-            <dt className="opacity-90">Saldo atual das contas</dt>
+            <dt className="opacity-90">Saldo atual das carteiras</dt>
             <dd className="text-lg font-semibold">
               <Money value={data.currentBalance} />
             </dd>
@@ -85,7 +85,7 @@ function BalanceHero({ data }: { data: Dashboard }) {
         <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
         {hasAvailable
           ? 'Disponível = saldo atual − o que ainda falta pagar até o fim do mês (inclusive atrasos e faturas). Receitas previstas só contam depois de recebidas.'
-          : 'Mês encerrado: este é o saldo que as contas tinham no último dia.'}
+          : 'Mês encerrado: este é o saldo que as carteiras tinham no último dia.'}
       </p>
     </section>
   )
@@ -223,11 +223,11 @@ function AccountsSection({ data }: { data: Dashboard }) {
         icon={<Landmark className="size-5 text-accent" aria-hidden="true" />}
         action={
           <Link to="/contas" className="text-sm font-semibold text-accent hover:underline">
-            Ver contas
+            Ver carteiras
           </Link>
         }
       >
-        Contas bancárias
+        Carteiras
       </SectionTitle>
       <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {data.accounts.map((account) => (
@@ -299,14 +299,14 @@ export default function DashboardPage() {
         <Panel>
           <EmptyState
             title="Seu jardim ainda está vazio"
-            description="Comece cadastrando a conta do banco ou o dinheiro que você tem hoje, e onde você recebe. Depois, suas despesas."
+            description="Comece cadastrando suas carteiras: onde você recebe o salário, um auxílio ou o dinheiro em espécie, com o saldo de hoje. Depois, suas despesas."
             action={
               <Link
                 to="/contas?nova=1"
                 className="inline-flex h-12 items-center gap-2 rounded-botao bg-brand px-5 font-semibold text-on-brand hover:bg-brand-hover"
               >
                 <Plus className="size-5" aria-hidden="true" />
-                Cadastrar conta
+                Cadastrar carteira
               </Link>
             }
           />
@@ -336,14 +336,14 @@ export default function DashboardPage() {
               label="Receitas recebidas"
               value={data.summary.incomeReceived}
               kind="RECEITA"
-              help="Já entraram nas contas."
+              help="Já entraram nas carteiras."
             />
             <SummaryTile label="Receitas previstas" value={data.summary.incomeExpected} help="Ainda vão entrar." />
             <SummaryTile
               label="Despesas pagas"
               value={data.summary.expensesPaid}
               kind="DESPESA"
-              help="Já saíram das contas."
+              help="Já saíram das carteiras."
             />
             <SummaryTile
               label="Despesas comprometidas"

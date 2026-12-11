@@ -116,7 +116,7 @@ export default function AccountsPage() {
             label={account.archived ? `Reativar ${account.name}` : `Arquivar ${account.name}`}
             onClick={() =>
               archive.mutate(account, {
-                onSuccess: () => toast(account.archived ? 'Conta reativada.' : 'Conta arquivada. Ela sai do saldo total.'),
+                onSuccess: () => toast(account.archived ? 'Carteira reativada.' : 'Carteira arquivada. Ela sai do saldo total.'),
               })
             }
           >
@@ -133,19 +133,19 @@ export default function AccountsPage() {
   return (
     <div>
       <PageHeader
-        title="Contas"
+        title="Carteiras"
         description={
           active.length > 0 ? (
             <>
               Saldo total: <Money value={total} className="font-semibold text-ink" />
             </>
           ) : (
-            'Bancos, poupança e dinheiro em espécie.'
+            'Onde o seu dinheiro fica: salário, auxílio, trabalhos extras, débito ou espécie.'
           )
         }
         actions={
           <Button icon={<Plus className="size-5" />} onClick={() => setParams({ nova: '1' })}>
-            Nova conta
+            Nova carteira
           </Button>
         }
       />
@@ -160,11 +160,11 @@ export default function AccountsPage() {
       {accounts.isError && <ErrorState error={accounts.error} onRetry={() => accounts.refetch()} />}
       {accounts.isSuccess && list.length === 0 && (
         <EmptyState
-          title="Nenhuma conta cadastrada"
-          description="Cadastre o banco, a poupança ou o dinheiro que você tem hoje, com o saldo atual. Na FlorFin, os bancos são só referência: não há conexão com eles."
+          title="Nenhuma carteira cadastrada"
+          description="Uma carteira é onde o seu dinheiro entra: a conta do salário, o dinheiro em espécie, um auxílio. Cadastre com o saldo de hoje. Os bancos são só referência: não há conexão com eles."
           action={
             <Button icon={<Plus className="size-5" />} onClick={() => setParams({ nova: '1' })}>
-              Cadastrar conta
+              Cadastrar carteira
             </Button>
           }
         />
@@ -181,8 +181,8 @@ export default function AccountsPage() {
       {deleting && deleting.hasMovements && (
         <ConfirmDialog
           open
-          title="Esta conta não pode ser excluída"
-          confirmLabel={deleting.archived ? 'Entendi' : 'Arquivar conta'}
+          title="Esta carteira não pode ser excluída"
+          confirmLabel={deleting.archived ? 'Entendi' : 'Arquivar carteira'}
           loading={archive.isPending}
           onClose={() => setDeleting(null)}
           onConfirm={() => {
@@ -192,7 +192,7 @@ export default function AccountsPage() {
             }
             archive.mutate(deleting, {
               onSuccess: () => {
-                toast('Conta arquivada. Ela sai do saldo total, e o histórico fica guardado.')
+                toast('Carteira arquivada. Ela sai do saldo total, e o histórico fica guardado.')
                 setDeleting(null)
               },
               onError: (e) => toast(e.message, 'danger'),
@@ -200,7 +200,7 @@ export default function AccountsPage() {
           }}
         >
           <strong className="text-ink">{deleting.name}</strong> já tem pagamentos ou recebimentos registrados. Excluir
-          apagaria o histórico e deixaria os saldos incoerentes. Se você não usa mais esta conta, arquive: ela sai do
+          apagaria o histórico e deixaria os saldos incoerentes. Se você não usa mais esta carteira, arquive: ela sai do
           saldo total e das opções de pagamento, e o histórico continua.
         </ConfirmDialog>
       )}
@@ -208,14 +208,14 @@ export default function AccountsPage() {
         <ConfirmDialog
           open
           danger
-          title="Excluir conta"
+          title="Excluir carteira"
           confirmLabel="Excluir"
           loading={remove.isPending}
           onClose={() => setDeleting(null)}
           onConfirm={() =>
             remove.mutate(deleting, {
               onSuccess: () => {
-                toast('Conta excluída.')
+                toast('Carteira excluída.')
                 setDeleting(null)
               },
               onError: (e) => toast(e.message, 'danger'),
@@ -224,7 +224,7 @@ export default function AccountsPage() {
         >
           Excluir <strong className="text-ink">{deleting.name}</strong>?
           {deleting.recurringIncome && ' Os recebimentos previstos dela também saem.'} Despesas pendentes ligadas a ela
-          continuam, mas ficam sem conta.
+          continuam, mas ficam sem carteira.
         </ConfirmDialog>
       )}
     </div>
@@ -244,13 +244,11 @@ function AccountForm({ account, onClose }: { account: Account | null; onClose: (
   const [institution, setInstitution] = useState(account?.institution ?? '')
   const [type, setType] = useState<AccountType>(account?.type ?? 'CORRENTE')
   const [balance, setBalance] = useState(moneyInput(account?.initialBalance))
-  const [balanceDate, setBalanceDate] = useState(account?.balanceDate ?? today())
-  // Recebimento: na criação pode ser avulso ou regular; na edição, só o regular é configurado aqui.
+  // A data do saldo não é perguntada: na criação vale hoje; na edição, a que já estava.
+  const balanceDate = account?.balanceDate ?? today()
   const [hasIncome, setHasIncome] = useState(Boolean(income))
-  const [incomeDescription, setIncomeDescription] = useState(income?.description ?? '')
   const [incomeAmount, setIncomeAmount] = useState(moneyInput(income?.amount))
   const [incomeDate, setIncomeDate] = useState(income?.firstDate ?? today())
-  const [recurring, setRecurring] = useState(account ? true : Boolean(income))
   const [frequency, setFrequency] = useState<Frequency>(income?.frequency ?? 'MENSAL')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const mutation = useFinanceMutation((body: unknown) =>
@@ -263,44 +261,37 @@ function AccountForm({ account, onClose }: { account: Account | null; onClose: (
     const value = parseMoneyInput(balance)
     const incomeValue = parseMoneyInput(incomeAmount)
     const next: Record<string, string> = {}
-    if (!name.trim()) next.name = 'Informe o nome.'
+    if (!name.trim()) next.name = 'Informe o nome da carteira.'
     if (value === null) next.initialBalance = 'Informe o saldo (pode ser 0).'
     if (hasIncome) {
-      if (incomeValue === null || incomeValue <= 0) next.incomeAmount = 'Informe o valor do recebimento.'
-      if (!incomeDate) next.incomeDate = 'Informe a data do recebimento.'
+      if (incomeValue === null || incomeValue <= 0) next.incomeAmount = 'Informe quanto você recebe.'
+      if (!incomeDate) next.incomeDate = 'Informe quando cai o próximo recebimento.'
       else if (!income && incomeDate < balanceDate) {
-        next.incomeDate = 'Use uma data a partir da data do saldo: o que entrou antes já está nele.'
+        next.incomeDate = 'Use a data do próximo recebimento, de hoje em diante: o que já entrou está no saldo.'
       }
     }
     setErrors(next)
     if (Object.keys(next).length) return
     mutation.mutate(
       {
-        name,
+        name: name.trim(),
         institution,
         type,
         initialBalance: value,
         balanceDate,
-        income: hasIncome
-          ? {
-              description: incomeDescription.trim() || null,
-              amount: incomeValue,
-              date: incomeDate,
-              recurring: account ? true : recurring,
-              frequency: account || recurring ? frequency : null,
-            }
-          : null,
+        // O recebimento leva o nome da carteira (o servidor usa o nome quando a descrição vem vazia).
+        income: hasIncome ? { description: null, amount: incomeValue, date: incomeDate, recurring: true, frequency } : null,
       },
       {
         onSuccess: () => {
           toast(
             stoppingIncome
-              ? 'Conta atualizada. Os recebimentos previstos foram removidos; os já recebidos continuam.'
+              ? 'Carteira atualizada. Os recebimentos previstos foram removidos; os já recebidos continuam.'
               : hasIncome && !account
-                ? 'Conta cadastrada. O recebimento aparece como previsto e entra no saldo quando você confirmar.'
+                ? 'Carteira cadastrada. O recebimento aparece como previsto e entra no saldo quando você confirmar.'
                 : account
-                  ? 'Conta atualizada.'
-                  : 'Conta cadastrada.',
+                  ? 'Carteira atualizada.'
+                  : 'Carteira cadastrada.',
           )
           onClose()
         },
@@ -314,7 +305,7 @@ function AccountForm({ account, onClose }: { account: Account | null; onClose: (
   return (
     <Modal
       open
-      title={account ? 'Editar conta' : 'Nova conta'}
+      title={account ? 'Editar carteira' : 'Nova carteira'}
       onClose={onClose}
       footer={
         <>
@@ -333,13 +324,19 @@ function AccountForm({ account, onClose }: { account: Account | null; onClose: (
             {errors.form}
           </p>
         )}
-        <Field label="Nome da conta" error={errors.name}>
+        {!account && (
+          <p className="rounded-botao bg-section px-4 py-3 text-sm text-ink-2">
+            Uma carteira é onde o seu dinheiro entra e fica: a conta do salário, um auxílio, os trabalhos extras, o cartão de
+            débito ou o dinheiro em espécie.
+          </p>
+        )}
+        <Field label="Nome da carteira" error={errors.name}>
           {(id, d) => (
             <Input
               id={id}
               aria-describedby={d}
               aria-invalid={Boolean(errors.name)}
-              placeholder="Ex.: Salário Tecban"
+              placeholder="Ex.: Salário trabalho"
               value={name}
               maxLength={80}
               onChange={(e) => setName(e.target.value)}
@@ -347,10 +344,11 @@ function AccountForm({ account, onClose }: { account: Account | null; onClose: (
           )}
         </Field>
         <div className="grid gap-5 md:grid-cols-2">
-          <Field label="Banco" optional>
-            {(id) => (
+          <Field label="Banco" optional help="Onde esse dinheiro está. Só para referência.">
+            {(id, d) => (
               <Input
                 id={id}
+                aria-describedby={d}
                 placeholder="Ex.: Banco do Brasil"
                 value={institution}
                 maxLength={80}
@@ -358,7 +356,7 @@ function AccountForm({ account, onClose }: { account: Account | null; onClose: (
               />
             )}
           </Field>
-          <Field label="Tipo de conta">
+          <Field label="Tipo de carteira">
             {(id) => (
               <Select id={id} value={type} onChange={(e) => setType(e.target.value as AccountType)}>
                 {(Object.keys(accountTypeLabel) as AccountType[]).map((value) => (
@@ -370,28 +368,29 @@ function AccountForm({ account, onClose }: { account: Account | null; onClose: (
             )}
           </Field>
         </div>
-        <div className="grid gap-5 md:grid-cols-2">
-          <Field label="Saldo atual" error={errors.initialBalance} help="Quanto tem hoje na conta. Confira no app do banco.">
-            {(id, d) => (
-              <MoneyInput
-                id={id}
-                aria-describedby={d}
-                aria-invalid={Boolean(errors.initialBalance)}
-                placeholder="0,00"
-                value={balance}
-                onChange={(e) => setBalance(e.target.value)}
-              />
-            )}
-          </Field>
-          <Field label="Data desse saldo" help="Pagamentos e recebimentos a partir dessa data mexem no saldo.">
-            {(id, d) => (
-              <Input id={id} type="date" aria-describedby={d} value={balanceDate} onChange={(e) => setBalanceDate(e.target.value)} />
-            )}
-          </Field>
-        </div>
+        <Field
+          label={account ? `Saldo informado em ${shortDate(balanceDate)}` : 'Saldo atual'}
+          error={errors.initialBalance}
+          help={
+            account
+              ? 'Corrija só se o valor do cadastro estava errado. O que entrou ou saiu depois vem dos lançamentos.'
+              : 'Quanto tem hoje nesta carteira. Confira no app do banco.'
+          }
+        >
+          {(id, d) => (
+            <MoneyInput
+              id={id}
+              aria-describedby={d}
+              aria-invalid={Boolean(errors.initialBalance)}
+              placeholder="0,00"
+              value={balance}
+              onChange={(e) => setBalance(e.target.value)}
+            />
+          )}
+        </Field>
 
         <fieldset className="flex flex-col gap-4 rounded-cartao border border-line p-4">
-          <legend className="px-1 text-sm font-semibold">Recebimento nesta conta</legend>
+          <legend className="px-1 text-sm font-semibold">Recebimento regular</legend>
           <label className="flex min-h-11 cursor-pointer items-center gap-3">
             <input
               type="checkbox"
@@ -399,7 +398,7 @@ function AccountForm({ account, onClose }: { account: Account | null; onClose: (
               checked={hasIncome}
               onChange={(e) => setHasIncome(e.target.checked)}
             />
-            <span>{account ? 'Valor recebido regularmente' : 'Esta conta recebe um valor (ex.: salário)'}</span>
+            <span>Esta carteira recebe um valor regular (salário, auxílio…)</span>
           </label>
           {stoppingIncome && (
             <p className="text-sm text-ink-2">
@@ -408,19 +407,8 @@ function AccountForm({ account, onClose }: { account: Account | null; onClose: (
           )}
           {hasIncome && (
             <>
-              <Field label="Descrição" optional>
-                {(id) => (
-                  <Input
-                    id={id}
-                    placeholder="Ex.: Salário"
-                    value={incomeDescription}
-                    maxLength={120}
-                    onChange={(e) => setIncomeDescription(e.target.value)}
-                  />
-                )}
-              </Field>
               <div className="grid gap-5 md:grid-cols-2">
-                <Field label="Valor do recebimento" error={errors.incomeAmount}>
+                <Field label="Valor que você recebe" error={errors.incomeAmount}>
                   {(id, d) => (
                     <MoneyInput
                       id={id}
@@ -432,37 +420,6 @@ function AccountForm({ account, onClose }: { account: Account | null; onClose: (
                     />
                   )}
                 </Field>
-                <Field
-                  label={recurring || account ? 'Próximo recebimento' : 'Data do recebimento'}
-                  error={errors.incomeDate}
-                  help={
-                    (recurring || account) && frequency === 'MENSAL' && incomeDay ? `Repete todo dia ${incomeDay}.` : undefined
-                  }
-                >
-                  {(id, d) => (
-                    <Input
-                      id={id}
-                      type="date"
-                      aria-describedby={d}
-                      aria-invalid={Boolean(errors.incomeDate)}
-                      value={incomeDate}
-                      onChange={(e) => setIncomeDate(e.target.value)}
-                    />
-                  )}
-                </Field>
-              </div>
-              {!account && (
-                <label className="flex min-h-11 cursor-pointer items-center gap-3">
-                  <input
-                    type="checkbox"
-                    className="size-5 accent-[var(--c-brand)]"
-                    checked={recurring}
-                    onChange={(e) => setRecurring(e.target.checked)}
-                  />
-                  <span>Valor recebido regularmente</span>
-                </label>
-              )}
-              {(recurring || account) && (
                 <Field label="Frequência">
                   {(id) => (
                     <Select id={id} value={frequency} onChange={(e) => setFrequency(e.target.value as Frequency)}>
@@ -474,15 +431,35 @@ function AccountForm({ account, onClose }: { account: Account | null; onClose: (
                     </Select>
                   )}
                 </Field>
-              )}
+              </div>
+              <Field
+                label="Próximo recebimento"
+                error={errors.incomeDate}
+                help={
+                  frequency === 'MENSAL' && incomeDay
+                    ? `O dia em que esse dinheiro costuma cair. Repete todo dia ${incomeDay}.`
+                    : 'O dia em que esse dinheiro costuma cair.'
+                }
+              >
+                {(id, d) => (
+                  <Input
+                    id={id}
+                    type="date"
+                    aria-describedby={d}
+                    aria-invalid={Boolean(errors.incomeDate)}
+                    value={incomeDate}
+                    onChange={(e) => setIncomeDate(e.target.value)}
+                  />
+                )}
+              </Field>
               <p className="text-sm text-ink-2">
-                O valor aparece como receita prevista e só entra no saldo quando você confirmar que recebeu.
+                O valor aparece como previsto e só entra no saldo quando você confirmar que recebeu.
                 {account && ' Mudanças valem para os próximos recebimentos; os já confirmados não mudam.'}
               </p>
             </>
           )}
-          {account && !hasIncome && !income && (
-            <p className="text-sm text-ink-2">Para um recebimento avulso, use Nova receita.</p>
+          {!hasIncome && !income && (
+            <p className="text-sm text-ink-2">Dinheiro avulso, como um Pix ou um trabalho extra, entra em Nova receita.</p>
           )}
         </fieldset>
       </form>

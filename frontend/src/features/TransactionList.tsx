@@ -107,7 +107,7 @@ export function TransactionRow({
             icon: <RotateCcw className="size-4" />,
             onClick: () =>
               reopen.mutate(undefined, {
-                onSuccess: () => toast('Lançamento reaberto. O saldo da conta foi ajustado.'),
+                onSuccess: () => toast('Lançamento reaberto. O saldo da carteira foi ajustado.'),
                 onError: (e) => toast(e.message, 'danger'),
               }),
           },
@@ -305,7 +305,7 @@ export function SettleDialog({ tx, onClose }: { tx: Transaction; onClose: () => 
   function submit(event: FormEvent) {
     event.preventDefault()
     if (!accountId) {
-      setError('Escolha a conta.')
+      setError('Escolha a carteira.')
       return
     }
     if (value === null || value <= 0) {
@@ -322,8 +322,8 @@ export function SettleDialog({ tx, onClose }: { tx: Transaction; onClose: () => 
         onSuccess: () => {
           toast(
             income
-              ? `Recebimento confirmado. O saldo de ${account?.name ?? 'sua conta'} foi atualizado.`
-              : `Despesa paga com ${account?.name ?? 'sua conta'}. O saldo foi atualizado.`,
+              ? `Recebimento confirmado. O saldo de ${account?.name ?? 'sua carteira'} foi atualizado.`
+              : `Despesa paga com ${account?.name ?? 'sua carteira'}. O saldo foi atualizado.`,
           )
           onClose()
         },
@@ -365,11 +365,11 @@ export function SettleDialog({ tx, onClose }: { tx: Transaction; onClose: () => 
           </p>
         )}
         {activeAccounts.length === 0 ? (
-          <p className="text-ink-2">Cadastre uma conta em Contas para registrar onde o valor entrou ou saiu.</p>
+          <p className="text-ink-2">Cadastre uma carteira em Carteiras para registrar onde o valor entrou ou saiu.</p>
         ) : (
           <>
             <Field
-              label={income ? 'Em qual conta o dinheiro entrou?' : 'De qual conta o dinheiro saiu?'}
+              label={income ? 'Em qual carteira o dinheiro entrou?' : 'De qual carteira o dinheiro saiu?'}
               help={
                 after !== null && account ? (
                   <>
@@ -408,7 +408,7 @@ export function SettleDialog({ tx, onClose }: { tx: Transaction; onClose: () => 
             {beforeBalanceDate && account && (
               <Alert tone="warning">
                 Essa data é anterior ao saldo informado de {account.name} ({shortDate(account.balanceDate)}). O valor
-                já está dentro desse saldo, então o saldo da conta não muda.
+                já está dentro desse saldo, então o saldo da carteira não muda.
               </Alert>
             )}
           </>
@@ -441,7 +441,7 @@ export function DeleteDialog({
       ? api.delete(`/api/installments/${tx.installmentPlanId}`)
       : api.delete(`/api/transactions/${tx.id}?scope=${scope}`),
   )
-  const accountName = accounts.data?.find((a) => a.id === tx.accountId)?.name ?? 'da conta'
+  const accountName = accounts.data?.find((a) => a.id === tx.accountId)?.name ?? 'da carteira'
 
   return (
     <ConfirmDialog
@@ -454,7 +454,7 @@ export function DeleteDialog({
       onConfirm={() =>
         mutation.mutate(undefined, {
           onSuccess: () => {
-            toast(isDone(tx) ? 'Lançamento excluído. O saldo da conta foi ajustado.' : 'Lançamento excluído.')
+            toast(isDone(tx) ? 'Lançamento excluído. O saldo da carteira foi ajustado.' : 'Lançamento excluído.')
             onClose()
             onDeleted?.()
           },
@@ -476,7 +476,7 @@ export function DeleteDialog({
         <p className="mt-3 rounded-botao bg-section px-4 py-3 text-sm">
           {tx.kind === 'RECEITA' ? 'Este valor já entrou' : 'Este valor já saiu'} de {accountName}. Ao excluir,{' '}
           <Money value={tx.amount} className="font-semibold text-ink" />{' '}
-          {tx.kind === 'RECEITA' ? 'sai do saldo dessa conta.' : 'volta para o saldo dessa conta.'}
+          {tx.kind === 'RECEITA' ? 'sai do saldo dessa carteira.' : 'volta para o saldo dessa carteira.'}
         </p>
       )}
       {tx.seriesId && !installment && (

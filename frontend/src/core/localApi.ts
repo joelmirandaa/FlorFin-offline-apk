@@ -318,13 +318,14 @@ function readTransaction(body: unknown): TransactionData {
   return { kind: kind as Kind, description: description as string, amount: amount as Cents, date: date as LocalDate, ...data }
 }
 
-function readAccount(body: unknown): AccountData {
+function readAccount(body: unknown, today: LocalDate): AccountData {
   const r = new BodyReader(body)
   const name = r.text('name', { required: 'Informe o nome.', max: 80 })
   const institution = r.text('institution', { max: 80 })
   const type = r.option('type', ACCOUNT_TYPES, 'Escolha o tipo.')
   const initialBalance = r.money('initialBalance', { required: 'Informe o saldo.' })
-  const balanceDate = r.date('balanceDate', 'Informe a data do saldo.')
+  // Sem data, o saldo informado vale a partir de hoje.
+  const balanceDate = r.date('balanceDate')
   const incomeReader = r.nested('income')
   let income: IncomeData | null = null
   if (incomeReader) {
@@ -342,7 +343,7 @@ function readAccount(body: unknown): AccountData {
     institution,
     type: type as AccountType,
     initialBalance: initialBalance as Cents,
-    balanceDate: balanceDate as LocalDate,
+    balanceDate: balanceDate ?? today,
     income,
   }
 }
@@ -631,11 +632,11 @@ route('GET', '/api/accounts', async ({ repo, today }) => {
   return ledger.accounts.map((a) => accountDto(a, ledger))
 })
 route('POST', '/api/accounts', async ({ body, service, repo, today }) => {
-  const account = await service.createAccount(readAccount(body))
+  const account = await service.createAccount(readAccount(body, today))
   return accountDto(account, await withLedger(repo, today))
 })
 route('PUT', '/api/accounts/:id', async ({ params, body, service, repo, today }) => {
-  const account = await service.updateAccount(params[0], readAccount(body))
+  const account = await service.updateAccount(params[0], readAccount(body, today))
   return accountDto(account, await withLedger(repo, today))
 })
 route('POST', '/api/accounts/:id/archive', async ({ params, service, repo, today }) =>
@@ -684,7 +685,7 @@ route('POST', '/api/cards/:id/invoices/:month/payment', async ({ params, body, s
   const month = readMonth(params[1], today)
   const r = new BodyReader(body)
   const accountId = r.id('accountId')
-  if (accountId === null) r.errors.accountId = 'Escolha a conta.'
+  if (accountId === null) r.errors.accountId = 'Escolha a carteira.'
   const paidDate = r.date('paidDate', 'Informe a data.')
   r.check()
   await service.payInvoice(params[0], month, paidDate as LocalDate, accountId as string)

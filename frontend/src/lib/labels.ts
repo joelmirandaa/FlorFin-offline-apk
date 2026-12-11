@@ -1,7 +1,7 @@
 import type { AccountType, DisplayStatus, Frequency, InvoiceStatus, Transaction } from './types'
 
 export const accountTypeLabel: Record<AccountType, string> = {
-  CORRENTE: 'Conta corrente',
+  CORRENTE: 'Conta bancária ou débito',
   POUPANCA: 'Poupança',
   DINHEIRO: 'Dinheiro em espécie',
   OUTRA: 'Outra',

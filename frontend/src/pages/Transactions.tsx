@@ -124,8 +124,8 @@ export default function TransactionsPage() {
             ),
           )}
         </Select>
-        <Select aria-label="Conta bancária" value={where} onChange={(e) => update('onde', e.target.value)}>
-          <option value="">Todas as contas</option>
+        <Select aria-label="Carteira ou cartão" value={where} onChange={(e) => update('onde', e.target.value)}>
+          <option value="">Todas as carteiras</option>
           {(accounts.data ?? []).map((a) => (
             <option key={a.id} value={`account:${a.id}`}>
               {a.name}

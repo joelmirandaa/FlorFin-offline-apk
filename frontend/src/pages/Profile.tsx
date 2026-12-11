@@ -489,7 +489,7 @@ function DangerZone() {
     <Panel className="border-danger/40">
       <h2 className="text-lg font-semibold">Apagar todos os dados</h2>
       <p className="mt-1 mb-4 text-ink-2">
-        Apaga tudo o que está guardado neste aparelho: contas, cartões, lançamentos, parcelamentos, faturas e categorias
+        Apaga tudo o que está guardado neste aparelho: carteiras, cartões, lançamentos, parcelamentos, faturas e categorias
         criadas. O app volta a ficar como recém-instalado.
       </p>
       <Button variant="danger" onClick={() => setOpen(true)}>

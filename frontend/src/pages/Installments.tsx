@@ -114,7 +114,7 @@ export default function InstallmentsPage() {
                   <div className="flex w-full items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="truncate text-lg font-semibold">{plan.description}</p>
-                      <p className="text-sm text-ink-2">{whereName(plan) ?? 'Sem conta definida'}</p>
+                      <p className="text-sm text-ink-2">{whereName(plan) ?? 'Sem carteira definida'}</p>
                     </div>
                     {plan.finished ? (
                       <Bloom />
@@ -370,7 +370,7 @@ function InstallmentForm({ onClose }: { onClose: () => void }) {
           {(id) => (
             <Select id={id} value={where} onChange={(e) => setWhere(e.target.value)}>
               <option value="">Definir depois</option>
-              <optgroup label="Contas">
+              <optgroup label="Carteiras">
                 {(accounts.data ?? []).filter((a) => !a.archived).map((a) => (
                   <option key={a.id} value={`account:${a.id}`}>
                     {a.name}
