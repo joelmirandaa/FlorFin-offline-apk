@@ -2,7 +2,7 @@
 
 **Tipo de documento:** Especificação das regras (item 3 do [planejamento do Ciclo 1](ciclo-1-mvp.md))\
 **Projeto:** FlorFin\
-**Versão:** 1.1\
+**Versão:** 1.2\
 **Código:** `backend/src/main/java/br/com/florfin/finance/Ledger.java` e `card/InvoiceCycle.java`\
 **Testes:** `LedgerTest`, `InvoiceCycleTest`, `InstallmentSplitTest` e `ApiIntegrationTest`
 
@@ -47,6 +47,10 @@
 - Um lançamento concluído não pode ficar sem conta: o valor sumiria do saldo.
 - Excluir um lançamento pago ou recebido tira o efeito dele do saldo da conta. A tela avisa antes de confirmar.
 - Parcelas não são excluídas uma a uma: a exclusão de uma parcela (pela lista ou pela edição) exclui o parcelamento.
+- **Receita lançada à mão é sempre avulsa** (um Pix, um trabalho extra, uma venda): é registrada quando o dinheiro
+  entra, já como **recebida**, com a data do recebimento (que não pode ser no futuro), numa **carteira obrigatória** e
+  **sem repetição**. O que entra regularmente (salário, auxílio) é configurado na carteira (item 3.1). Receitas de
+  parcelamentos seguem o item 5.
 
 ## 3. Recorrência
 
@@ -58,20 +62,29 @@
   futuras que já foram pagas ou recebidas ficam no histórico.
 - **Pendente:** estender a série automaticamente quando o horizonte de 12 meses estiver acabando.
 
-## 3.1. Recebimento regular da conta
+## 3.1. Carteiras e recebimento regular
 
-- A conta pode ter um **recebimento previsto**: avulso (uma receita prevista numa data) ou **regular** (semanal,
-  quinzenal ou mensal; ex.: salário de R$ 1.500,00 todo dia 5).
+- Na interface, as contas se chamam **carteiras**: onde o dinheiro entra e fica (a conta do salário, um auxílio,
+  trabalhos extras, o cartão de débito, o dinheiro em espécie).
+- No primeiro uso, ao informar o nome, o app cria duas carteiras zeradas: **Dinheiro em espécie** e **Salário**.
+- O saldo informado vale a partir do dia do cadastro: a data do saldo não é mais perguntada (a API ainda aceita uma
+  data; sem ela, usa hoje).
+- A carteira pode ter um **recebimento regular** (semanal, quinzenal ou mensal; ex.: salário de R$ 1.500,00 todo dia
+  5). A descrição do recebimento é o nome da carteira. (A API ainda aceita um recebimento avulso previsto, mas a
+  interface não oferece mais essa opção.)
 - O recebimento regular gera receitas **previstas** na conta, pela mesma regra de recorrência. Elas aparecem em
   "Receitas previstas" e **não aumentam o saldo** até o recebimento ser confirmado.
-- O primeiro recebimento precisa ser a partir da data do saldo informado: o que entrou antes já está nesse saldo.
+- O primeiro recebimento precisa ser de hoje em diante (a partir da data do saldo): o que entrou antes já está no saldo.
 - Alterar o recebimento refaz só as previsões futuras ainda pendentes, a partir do dia seguinte à última ocorrência
   mantida (recebida ou atrasada): nada se repete na mesma data. Encerrar o recebimento remove as previsões futuras.
-- Uma conta com pagamento ou recebimento confirmado (ou fatura paga por ela) **não pode ser excluída**, só arquivada,
-  para preservar o histórico e os saldos passados. Sem movimentações, excluir a conta leva junto as previsões dela.
+- Uma carteira com pagamento ou recebimento confirmado (ou fatura paga por ela) **não pode ser excluída**, só
+  arquivada, para preservar o histórico e os saldos passados. Sem movimentações, excluir a carteira leva junto as
+  previsões dela.
 
 ## 4. Cartões de crédito
 
+- O cartão de crédito serve para acompanhar o limite e as datas da fatura. O **nome do cartão é a instituição**
+  (Nubank, PicPay, Banco do Brasil…): o campo de instituição saiu do formulário. Cartão de débito é uma carteira.
 - A fatura é identificada pelo **mês em que fecha**.
 - Compras feitas **antes** do dia de fechamento entram na fatura do mesmo mês. Compras **no dia do fechamento ou
   depois** entram na fatura do mês seguinte.
