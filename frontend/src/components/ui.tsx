@@ -233,28 +233,12 @@ export function Skeleton({ className }: { className?: string }) {
 }
 
 /** Broto: ilustração dos estados vazios. */
-function Sprout() {
+/** Símbolo da marca (o mesmo do favicon) para os estados vazios. */
+function EmptySymbol() {
   return (
-    <svg viewBox="0 0 120 120" className="size-24" aria-hidden="true">
-      <defs>
-        <linearGradient id="vazio-folha" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#A3D162" />
-          <stop offset="1" stopColor="#4E9443" />
-        </linearGradient>
-        <linearGradient id="vazio-vaso" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#FFA24A" />
-          <stop offset=".55" stopColor="#F26B1D" />
-          <stop offset="1" stopColor="#A8492A" />
-        </linearGradient>
-      </defs>
-      <circle cx="60" cy="60" r="56" fill="currentColor" className="text-section" />
-      <path d="M59 84V52h2v32z" fill="#4E9443" />
-      <path d="M60 60C60 46 48 38 34 40c0 14 12 22 26 20z" fill="url(#vazio-folha)" />
-      <path d="M60 54c0-12 10-19 22-17 0 12-10 18-22 17z" fill="url(#vazio-folha)" />
-      <circle cx="60" cy="38" r="7" fill="#FFB340" />
-      <path d="M40 82h40l-5 18q-1 4-5 4H50q-4 0-5-4z" fill="url(#vazio-vaso)" />
-      <rect x="37" y="78" width="46" height="8" rx="3" fill="url(#vazio-vaso)" />
-    </svg>
+    <span className="inline-flex size-24 items-center justify-center rounded-full bg-section">
+      <img src="/brand/a-symbol.svg" alt="" aria-hidden="true" className="size-20" />
+    </span>
   )
 }
 
@@ -269,7 +253,7 @@ export function EmptyState({
 }) {
   return (
     <div className="flex flex-col items-center gap-3 px-4 py-10 text-center">
-      <Sprout />
+      <EmptySymbol />
       <h3 className="text-lg font-semibold">{title}</h3>
       {description && <p className="max-w-sm text-ink-2">{description}</p>}
       {action && <div className="mt-2">{action}</div>}

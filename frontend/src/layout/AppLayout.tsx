@@ -6,12 +6,12 @@ import {
   EyeOff,
   CircleHelp,
   Home,
-  Landmark,
   Layers,
   Menu,
   Plus,
   ReceiptText,
   UserRound,
+  Wallet,
   X,
 } from 'lucide-react'
 import { Suspense, useState } from 'react'
@@ -29,11 +29,19 @@ import { useMe } from '../lib/queries'
 const NAV = [
   { to: '/', label: 'Início', icon: Home, end: true },
   { to: '/lancamentos', label: 'Lançamentos', icon: ReceiptText },
-  { to: '/contas', label: 'Contas', icon: Landmark },
+  { to: '/contas', label: 'Carteiras', icon: Wallet },
   { to: '/cartoes', label: 'Cartões', icon: CreditCard },
   { to: '/parcelamentos', label: 'Parcelamentos', icon: Layers },
   { to: '/calendario', label: 'Calendário', icon: CalendarDays },
   { to: '/relatorios', label: 'Relatórios', icon: BarChart3 },
+]
+
+/** Itens do menu "Mais" no celular: o que não cabe na barra inferior. */
+const MORE_NAV = [
+  { to: '/contas', label: 'Carteiras', icon: Wallet },
+  { to: '/cartoes', label: 'Cartões', icon: CreditCard },
+  { to: '/relatorios', label: 'Relatórios', icon: BarChart3 },
+  { to: '/perfil', label: 'Perfil e configurações', icon: UserRound },
 ]
 
 export function PageSkeleton() {
@@ -200,16 +208,21 @@ function AppContent() {
         >
           <ul className="grid h-16 grid-cols-5 items-center">
             <BottomLink to="/" label="Início" icon={Home} end />
-            <BottomLink to="/lancamentos" label="Lançamentos" icon={ReceiptText} />
+            <BottomLink to="/parcelamentos" label="Parcelamentos" icon={Layers} />
             <li className="flex justify-center">
-              <button
-                type="button"
-                aria-label="Adicionar despesa ou receita"
-                onClick={() => openForm()}
-                className="gradiente-botao -mt-6 inline-flex size-14 items-center justify-center rounded-full text-white shadow-raised"
+              <NavLink
+                to="/lancamentos"
+                aria-label="Lançamentos"
+                title="Lançamentos"
+                className={({ isActive }) =>
+                  cx(
+                    'gradiente-botao -mt-6 inline-flex size-14 items-center justify-center rounded-full text-white shadow-raised',
+                    isActive && 'ring-4 ring-brand/30',
+                  )
+                }
               >
-                <Plus className="size-7" />
-              </button>
+                <Plus className="size-7" aria-hidden="true" />
+              </NavLink>
             </li>
             <BottomLink to="/calendario" label="Calendário" icon={CalendarDays} />
             <li>
@@ -242,20 +255,18 @@ function AppContent() {
                 </IconButton>
               </div>
               <ul className="flex flex-col">
-                {[...NAV.slice(2, 5), NAV[6], { to: '/perfil', label: 'Perfil e configurações', icon: UserRound }].map(
-                  (item) => (
-                    <li key={item.to}>
-                      <NavLink
-                        to={item.to}
-                        onClick={() => setMoreOpen(false)}
-                        className="flex h-12 items-center gap-3 rounded-botao px-3 font-medium hover:bg-hover"
-                      >
-                        <item.icon className="size-6 text-ink-2" aria-hidden="true" />
-                        {item.label}
-                      </NavLink>
-                    </li>
-                  ),
-                )}
+                {MORE_NAV.map((item) => (
+                  <li key={item.to}>
+                    <NavLink
+                      to={item.to}
+                      onClick={() => setMoreOpen(false)}
+                      className="flex h-12 items-center gap-3 rounded-botao px-3 font-medium hover:bg-hover"
+                    >
+                      <item.icon className="size-6 text-ink-2" aria-hidden="true" />
+                      {item.label}
+                    </NavLink>
+                  </li>
+                ))}
               </ul>
             </div>
           </div>
