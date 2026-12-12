@@ -3,12 +3,13 @@ import { createContext, useContext, useState, type FormEvent, type ReactNode } f
 
 import { Modal } from '../components/Modal'
 import { useToast } from '../components/Toast'
-import { Button, Field, Input, MoneyInput, Select } from '../components/ui'
+import { Button, Field, Input, MoneyInput, Select, Tabs } from '../components/ui'
 import { api, ApiError } from '../lib/api'
 import { moneyInput, parseMoneyInput, shortDate, today } from '../lib/format'
 import { isDone } from '../lib/labels'
 import { useAccounts, useCards, useCategories, useFinanceMutation } from '../lib/queries'
 import type { Frequency, Kind, Transaction } from '../lib/types'
+import { InstallmentForm, type InstallmentFormInitial } from './InstallmentForm'
 import { DeleteDialog } from './TransactionList'
 
 type Scope = 'ONE' | 'FOLLOWING'
@@ -34,6 +35,10 @@ type State =
   | { view: 'closed'; key: number }
   | { view: 'chooser'; key: number; options: OpenOptions }
   | { view: 'form'; key: number; options: OpenOptions & { kind: Kind } }
+  | { view: 'installment'; key: number; initial: InstallmentFormInitial }
+
+/** Tipo de compra no cartão. À vista é o lançamento comum; parcelada vira um parcelamento. */
+type PurchaseType = 'AVISTA' | 'PARCELADA'
 
 export function TransactionFormProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>({ view: 'closed', key: 0 })
@@ -53,7 +58,15 @@ export function TransactionFormProvider({ children }: { children: ReactNode }) {
       {state.view === 'chooser' && (
         <NewEntryChooser onClose={close} onChoose={(kind) => open({ ...state.options, kind })} />
       )}
-      {state.view === 'form' && <TransactionForm key={state.key} options={state.options} onClose={close} />}
+      {state.view === 'form' && (
+        <TransactionForm
+          key={state.key}
+          options={state.options}
+          onClose={close}
+          onSwitchToInstallment={(initial) => setState((s) => ({ view: 'installment', key: s.key + 1, initial }))}
+        />
+      )}
+      {state.view === 'installment' && <InstallmentForm key={state.key} initial={state.initial} onClose={close} />}
     </FormContext.Provider>
   )
 }
@@ -102,7 +115,15 @@ const repeatLabel: Record<Frequency, string> = {
   ANUAL: 'Anual',
 }
 
-function TransactionForm({ options, onClose }: { options: OpenOptions & { kind: Kind }; onClose: () => void }) {
+function TransactionForm({
+  options,
+  onClose,
+  onSwitchToInstallment,
+}: {
+  options: OpenOptions & { kind: Kind }
+  onClose: () => void
+  onSwitchToInstallment: (initial: InstallmentFormInitial) => void
+}) {
   const editing = options.editing
   const kind = options.kind
   const income = kind === 'RECEITA'
@@ -255,6 +276,29 @@ function TransactionForm({ options, onClose }: { options: OpenOptions & { kind: 
             <p role="alert" className="rounded-botao bg-danger-bg px-4 py-3 text-sm font-medium text-danger">
               {formError}
             </p>
+          )}
+
+          {!editing && isCard && (
+            <Tabs<PurchaseType>
+              label="Tipo de compra"
+              value="AVISTA"
+              onChange={(type) => {
+                if (type === 'PARCELADA') {
+                  // A compra parcelada é um parcelamento: um registro só, nas faturas e na tela de parcelamentos.
+                  onSwitchToInstallment({
+                    cardId: paymentMethod.slice('card:'.length),
+                    description,
+                    categoryId: categoryId || undefined,
+                    amount: parseMoneyInput(amount) ?? undefined,
+                    date,
+                  })
+                }
+              }}
+              options={[
+                { value: 'AVISTA', label: 'À vista' },
+                { value: 'PARCELADA', label: 'Parcelada' },
+              ]}
+            />
           )}
 
           {oneOffIncome && (

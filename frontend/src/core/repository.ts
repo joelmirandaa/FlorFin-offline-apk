@@ -90,6 +90,8 @@ function toPlan(row: Row): InstallmentPlan {
     accountId: strOrNull(row.account_id),
     cardId: strOrNull(row.card_id),
     categoryId: strOrNull(row.category_id),
+    // Planos de backups antigos podem vir sem a forma: no cartão, ela só pode ser CARTAO.
+    paymentMethod: (strOrNull(row.payment_method) ?? (row.card_id === null ? null : 'CARTAO')) as InstallmentPlan['paymentMethod'],
     createdAt: str(row.created_at),
   }
 }
@@ -323,8 +325,8 @@ export class Repository {
   async insertPlan(p: InstallmentPlan): Promise<void> {
     await this.db.run(
       `INSERT INTO installment_plans (id, kind, description, total_amount, installments, first_date, frequency,
-         account_id, card_id, category_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         account_id, card_id, category_id, payment_method, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         p.id,
         p.kind,
@@ -336,6 +338,7 @@ export class Repository {
         p.accountId,
         p.cardId,
         p.categoryId,
+        p.paymentMethod,
         p.createdAt,
       ],
     )

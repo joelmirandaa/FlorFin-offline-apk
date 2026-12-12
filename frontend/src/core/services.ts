@@ -17,6 +17,7 @@ import {
   isCardPurchase,
   type Kind,
   newId,
+  type PaymentMethod,
   type Transaction,
 } from './model'
 import type { Cents } from './money'
@@ -76,6 +77,8 @@ export interface InstallmentData {
   accountId: string | null
   cardId: string | null
   categoryId: string | null
+  /** Onde foi feita a compra. Com cartão é sempre CARTAO; nulo (sem cartão) vira OUTRO nas despesas. */
+  paymentMethod: PaymentMethod | null
 }
 
 const BEGINNING = '1900-01-01'
@@ -553,8 +556,9 @@ export class FinanceService {
   }
 
   /**
-   * Cria o parcelamento e uma movimentação por parcela. No cartão, a primeira parcela entra na fatura da data da
-   * compra e cada parcela seguinte na fatura do mês seguinte.
+   * Cria o parcelamento e uma movimentação por parcela. É o único registro da compra: no cartão, as parcelas são as
+   * compras da fatura (a primeira na fatura da data da compra, cada seguinte na do mês seguinte), sem lançamento à
+   * parte. O total ocupa o limite até as faturas serem pagas.
    */
   async createInstallment(data: InstallmentData): Promise<InstallmentPlan> {
     return this.tx(async () => {
@@ -563,6 +567,11 @@ export class FinanceService {
       const card = data.cardId === null ? null : await this.requireCard(data.cardId)
       if (card && data.kind !== 'DESPESA') throw new BusinessError('Só despesas podem ser parceladas no cartão.')
       if (card && frequency !== 'MENSAL') throw new BusinessError('No cartão, as parcelas são sempre mensais.')
+      if (!card && data.paymentMethod === 'CARTAO') throw new BusinessError('Escolha em qual cartão a compra foi feita.')
+      if (card && data.paymentMethod !== null && data.paymentMethod !== 'CARTAO') {
+        throw new BusinessError('Compra no cartão: a forma de pagamento é o próprio cartão.')
+      }
+      const paymentMethod: PaymentMethod | null = card ? 'CARTAO' : data.kind === 'DESPESA' ? (data.paymentMethod ?? 'OUTRO') : null
       const accountId = card ? null : await this.optionalAccount(data.accountId)
       const categoryId = await this.optionalCategory(data.categoryId, data.kind)
 
@@ -577,6 +586,7 @@ export class FinanceService {
         accountId,
         cardId: card?.id ?? null,
         categoryId,
+        paymentMethod,
         createdAt: new Date().toISOString(),
       }
       await this.repo.insertPlan(plan)

@@ -1,4 +1,13 @@
-import type { AccountType, DisplayStatus, Frequency, InvoiceStatus, Transaction } from './types'
+import type { AccountType, DisplayStatus, Frequency, InvoiceStatus, PaymentMethod, Transaction } from './types'
+
+/** Formas de pagamento de uma compra parcelada fora do cartão. */
+export const paymentMethodLabel: Record<PaymentMethod, string> = {
+  CARTAO: 'Cartão de crédito',
+  BOLETO: 'Boleto',
+  CARNE: 'Carnê',
+  DEBITO: 'Pix ou débito em conta',
+  OUTRO: 'Outra forma',
+}
 
 export const accountTypeLabel: Record<AccountType, string> = {
   CORRENTE: 'Conta bancária ou débito',

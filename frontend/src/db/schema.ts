@@ -159,6 +159,19 @@ CREATE TABLE app_lock (
 INSERT INTO app_lock (id) VALUES (1);
 `
 
-export const MIGRATIONS: readonly string[] = [V1, V2]
+/**
+ * V3: parcelamento e compra parcelada no cartão viram uma coisa só, com a forma de pagamento ("onde foi feita a
+ * compra"). Os parcelamentos já salvos ganham a forma a partir do que já tinham: no cartão, CARTAO; despesas fora do
+ * cartão, OUTRO (o app não sabia se era boleto ou carnê); receitas ficam sem forma. Valores e parcelas não mudam.
+ */
+const V3 = `
+ALTER TABLE installment_plans ADD COLUMN payment_method TEXT
+    CHECK (payment_method IS NULL OR payment_method IN ('CARTAO', 'BOLETO', 'CARNE', 'DEBITO', 'OUTRO'));
+
+UPDATE installment_plans
+   SET payment_method = CASE WHEN card_id IS NOT NULL THEN 'CARTAO' WHEN kind = 'DESPESA' THEN 'OUTRO' ELSE NULL END;
+`
+
+export const MIGRATIONS: readonly string[] = [V1, V2, V3]
 
 export const SCHEMA_VERSION = MIGRATIONS.length

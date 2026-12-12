@@ -355,6 +355,57 @@ describe('parcelamentos', () => {
     expect((await ok('GET', `/api/installments/${plan.id}`)).plan).toMatchObject({ paidCount: 1, remainingAmount: 200 })
   })
 
+  it('pelo valor da parcela: o total é parcela × quantidade e a compra aparece uma vez só na fatura', async () => {
+    const account = await t.createAccount()
+    const card = await newCard()
+    const plan = await ok('POST', '/api/installments', {
+      kind: 'DESPESA', description: 'Celular', installmentAmount: 150.25, installments: 4, firstDate: TODAY, cardId: card,
+    })
+    expect(plan).toMatchObject({
+      totalAmount: 601, installmentAmount: 150.25, paymentMethod: 'CARTAO', paidCount: 0, currentNumber: 1, remainingCount: 4,
+    })
+    // Uma movimentação por parcela, cada uma na fatura do seu mês: nada de lançamento duplicado.
+    expect(await t.query('SELECT invoice_month, amount FROM transactions ORDER BY installment_number')).toEqual([
+      { invoice_month: '2027-01-01', amount: 15025 },
+      { invoice_month: '2027-02-01', amount: 15025 },
+      { invoice_month: '2027-03-01', amount: 15025 },
+      { invoice_month: '2027-04-01', amount: 15025 },
+    ])
+    const invoice = await ok('GET', `/api/cards/${card}/invoices/2027-01`)
+    expect(invoice.purchases.map((tx: Json) => [tx.description, tx.installmentPlanId])).toEqual([['Celular (1/4)', plan.id]])
+
+    // O total ocupa o limite; cada fatura paga devolve a parcela dela.
+    expect((await ok('GET', '/api/cards')).find((c: Json) => c.id === card).availableLimit).toBe(2399)
+    await ok('POST', `/api/cards/${card}/invoices/2027-01/payment`, { accountId: account, paidDate: TODAY })
+    expect((await ok('GET', '/api/cards')).find((c: Json) => c.id === card).availableLimit).toBe(2549.25)
+    expect((await ok('GET', `/api/installments/${plan.id}`)).plan).toMatchObject({ paidCount: 1, currentNumber: 1, remainingCount: 3 })
+  })
+
+  it('progresso: a parcela atual acompanha as datas que já passaram', async () => {
+    const plan = await ok('POST', '/api/installments', {
+      kind: 'DESPESA', description: 'Sofá', installmentAmount: 100, installments: 10, firstDate: '2026-10-01', paymentMethod: 'CARNE',
+    })
+    expect(plan).toMatchObject({ currentNumber: 3, paidCount: 0, remainingCount: 10, paymentMethod: 'CARNE' })
+    const future = await ok('POST', '/api/installments', {
+      kind: 'DESPESA', description: 'Curso', installmentAmount: 100, installments: 3, firstDate: '2027-02-01',
+    })
+    expect(future).toMatchObject({ currentNumber: 0, paymentMethod: 'OUTRO' })
+  })
+
+  it('valida onde foi feita a compra', async () => {
+    const card = await newCard()
+    const body = { kind: 'DESPESA', description: 'TV', installmentAmount: 100, installments: 3, firstDate: TODAY }
+    expect(await message('POST', '/api/installments', { ...body, paymentMethod: 'CARTAO' })).toBe('Escolha em qual cartão a compra foi feita.')
+    expect(await message('POST', '/api/installments', { ...body, cardId: card, paymentMethod: 'BOLETO' }))
+      .toBe('Compra no cartão: a forma de pagamento é o próprio cartão.')
+    expect((await ok('POST', '/api/installments', { ...body, paymentMethod: 'BOLETO' })).paymentMethod).toBe('BOLETO')
+    expect((await ok('POST', '/api/installments', { ...body, kind: 'RECEITA' })).paymentMethod).toBeUndefined()
+    expect((await send('POST', '/api/installments', { ...body, installmentAmount: 0 })).body.fields)
+      .toEqual({ installmentAmount: 'O valor da parcela precisa ser maior que zero.' })
+    expect((await send('POST', '/api/installments', { kind: 'DESPESA', description: 'TV', installments: 3, firstDate: TODAY })).body.fields)
+      .toEqual({ installmentAmount: 'Informe o valor da parcela.' })
+  })
+
   it('valida frequência e tipo; excluir apaga todas as parcelas', async () => {
     const card = await newCard()
     const body = { kind: 'DESPESA', description: 'TV', totalAmount: 300, installments: 3, firstDate: TODAY }

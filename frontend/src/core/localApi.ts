@@ -31,6 +31,7 @@ import {
   isOverdue,
   KINDS,
   type Kind,
+  PAYMENT_METHODS,
   type Profile,
   type Transaction,
 } from './model'
@@ -266,11 +267,23 @@ function scheduleOf(ledger: Ledger, plan: InstallmentPlan): Transaction[] {
     .sort((a, b) => (a.installmentNumber ?? 0) - (b.installmentNumber ?? 0))
 }
 
+/**
+ * A parcela já chegou: fora do cartão, quando a data dela passou; no cartão, quando ela está na fatura atual ou numa
+ * anterior. É o "Parcela 3 de 10" mostrado no progresso.
+ */
+function installmentArrived(tx: Transaction, ledger: Ledger): boolean {
+  if (!isCardPurchase(tx)) return tx.dueDate <= ledger.today
+  const card = ledger.card(tx.cardId)
+  return !!card && tx.invoiceMonth !== null && tx.invoiceMonth <= ledger.currentInvoice(card).month
+}
+
 function installmentDto(plan: InstallmentPlan, schedule: Transaction[], ledger: Ledger) {
   let paid = 0
+  let arrived = 0
   let remainingAmount = 0
   let next: LocalDate | null = null
   for (const tx of schedule) {
+    if (installmentArrived(tx, ledger)) arrived++
     if (installmentPaid(tx, ledger)) {
       paid++
     } else {
@@ -291,7 +304,11 @@ function installmentDto(plan: InstallmentPlan, schedule: Transaction[], ledger: 
     accountId: opt(plan.accountId),
     cardId: opt(plan.cardId),
     categoryId: opt(plan.categoryId),
+    paymentMethod: opt(plan.paymentMethod),
     paidCount: paid,
+    /** Parcela atual (0 = ainda não começou). Parcelas pagas adiantado também contam. */
+    currentNumber: Math.max(arrived, paid),
+    remainingCount: schedule.length - paid,
     remainingAmount: reais(remainingAmount),
     nextDate: opt(next),
     finished: paid === schedule.length,
@@ -757,7 +774,15 @@ route('POST', '/api/installments', async ({ body, service, repo, today }) => {
   const r = new BodyReader(body)
   const kind = r.option('kind', KINDS, 'Escolha receita ou despesa.')
   const description = r.text('description', { required: 'Informe a descrição.', max: 100 })
-  const totalAmount = r.money('totalAmount', { required: 'Informe o valor total.', min: 2, minMessage: 'Valor muito baixo.' })
+  // O usuário informa o valor da parcela e a quantidade; o total é parcela × quantidade.
+  // `totalAmount` continua aceito para quem ainda manda o total (o valor é dividido entre as parcelas).
+  const byInstallment = field(body, 'installmentAmount') !== undefined || field(body, 'totalAmount') === undefined
+  const installmentAmount = byInstallment
+    ? r.money('installmentAmount', { required: 'Informe o valor da parcela.', min: 1, minMessage: 'O valor da parcela precisa ser maior que zero.' })
+    : null
+  const totalAmount = byInstallment
+    ? null
+    : r.money('totalAmount', { required: 'Informe o valor total.', min: 2, minMessage: 'Valor muito baixo.' })
   const installments = r.int('installments', {
     required: 'Informe a quantidade.',
     min: 2,
@@ -771,13 +796,15 @@ route('POST', '/api/installments', async ({ body, service, repo, today }) => {
     accountId: r.id('accountId'),
     cardId: r.id('cardId'),
     categoryId: r.id('categoryId'),
+    paymentMethod: r.option('paymentMethod', PAYMENT_METHODS),
   }
   r.check()
+  const count = installments as number
   const plan = await service.createInstallment({
     kind: kind as Kind,
     description: description as string,
-    totalAmount: totalAmount as Cents,
-    installments: installments as number,
+    totalAmount: (byInstallment ? (installmentAmount as Cents) * count : totalAmount) as Cents,
+    installments: count,
     firstDate: firstDate as LocalDate,
     ...rest,
   })

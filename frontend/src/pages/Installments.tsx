@@ -1,26 +1,17 @@
 import { Plus, Trash2 } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
+import { useSearchParams } from 'react-router'
 
 import { ConfirmDialog, Modal } from '../components/Modal'
 import { StatusBadge } from '../components/StatusBadge'
 import { useToast } from '../components/Toast'
-import {
-  Button,
-  EmptyState,
-  ErrorState,
-  Field,
-  Input,
-  Money,
-  MoneyInput,
-  PageHeader,
-  Select,
-  Skeleton,
-  Tabs,
-} from '../components/ui'
-import { api, ApiError } from '../lib/api'
-import { longDate, money, parseMoneyInput, shortDate, today } from '../lib/format'
-import { useAccounts, useCards, useCategories, useFinanceMutation, useInstallment, useInstallments } from '../lib/queries'
-import type { Frequency, Installment, Kind } from '../lib/types'
+import { Button, EmptyState, ErrorState, Money, PageHeader, Skeleton, Tabs } from '../components/ui'
+import { InstallmentForm } from '../features/InstallmentForm'
+import { api } from '../lib/api'
+import { longDate, money, shortDate } from '../lib/format'
+import { paymentMethodLabel } from '../lib/labels'
+import { useAccounts, useCards, useFinanceMutation, useInstallment, useInstallments } from '../lib/queries'
+import type { Installment } from '../lib/types'
 
 function Bloom() {
   return (
@@ -34,17 +25,25 @@ export default function InstallmentsPage() {
   const accounts = useAccounts()
   const [tab, setTab] = useState<'ativos' | 'finalizados'>('ativos')
   const [formOpen, setFormOpen] = useState(false)
-  const [viewing, setViewing] = useState<string | null>(null)
+  // ?ver=<id> abre o detalhe (ex.: vindo de uma parcela na fatura do cartão).
+  const [params, setParams] = useSearchParams()
+  const viewing = params.get('ver')
+  const setViewing = (id: string | null) => setParams(id ? { ver: id } : {}, { replace: true })
 
   const list = (installments.data ?? []).filter((p) => (tab === 'ativos' ? !p.finished : p.finished))
   const remaining = (installments.data ?? [])
     .filter((p) => !p.finished && p.kind === 'DESPESA')
     .reduce((sum, p) => sum + p.remainingAmount, 0)
 
+  /** "Cartão Nubank", "Carnê · Carteira Salário"… */
   function whereName(plan: Installment) {
-    return plan.cardId
-      ? cards.data?.find((c) => c.id === plan.cardId)?.name
-      : accounts.data?.find((a) => a.id === plan.accountId)?.name
+    if (plan.cardId) {
+      const card = cards.data?.find((c) => c.id === plan.cardId)?.name
+      return card ? `Cartão ${card}` : 'Cartão de crédito'
+    }
+    const account = accounts.data?.find((a) => a.id === plan.accountId)?.name
+    const method = plan.paymentMethod ? paymentMethodLabel[plan.paymentMethod] : null
+    return [method, account].filter(Boolean).join(' · ') || null
   }
 
   return (
@@ -114,7 +113,7 @@ export default function InstallmentsPage() {
                   <div className="flex w-full items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="truncate text-lg font-semibold">{plan.description}</p>
-                      <p className="text-sm text-ink-2">{whereName(plan) ?? 'Sem carteira definida'}</p>
+                      <p className="text-sm text-ink-2">{whereName(plan) ?? 'Forma de pagamento não definida'}</p>
                     </div>
                     {plan.finished ? (
                       <Bloom />
@@ -123,9 +122,13 @@ export default function InstallmentsPage() {
                     )}
                   </div>
                   <div className="w-full">
-                    <div className="mb-1.5 flex justify-between text-sm">
-                      <span className="font-semibold numeros">
-                        {plan.paidCount} de {plan.installments}
+                    <div className="mb-1.5 flex justify-between gap-3 text-sm">
+                      <span className="font-semibold whitespace-nowrap numeros">
+                        {plan.finished
+                          ? `${plan.installments} de ${plan.installments} pagas`
+                          : plan.currentNumber === 0
+                            ? `Começa em ${shortDate(plan.firstDate)}`
+                            : `Parcela ${plan.currentNumber} de ${plan.installments}`}
                       </span>
                       <span className="text-ink-2">
                         {plan.finished ? 'Terminou em ' + longDate(plan.lastDate) : 'Termina em ' + longDate(plan.lastDate)}
@@ -144,7 +147,11 @@ export default function InstallmentsPage() {
                   </div>
                   {!plan.finished && (
                     <p className="text-sm text-ink-2">
-                      Faltam <Money value={plan.remainingAmount} className="font-semibold text-ink" />
+                      Faltam{' '}
+                      <span className="font-semibold text-ink numeros">
+                        {plan.remainingCount} {plan.remainingCount === 1 ? 'parcela' : 'parcelas'}
+                      </span>{' '}
+                      (<Money value={plan.remainingAmount} className="font-semibold text-ink" />)
                       {plan.nextDate && ` · próxima em ${shortDate(plan.nextDate)}`}
                     </p>
                   )}
@@ -194,6 +201,23 @@ function InstallmentDetail({ id, onClose }: { id: string; onClose: () => void })
                   {detail.data.plan.installments}x de {money(detail.data.plan.installmentAmount)}
                 </dd>
               </div>
+              <div>
+                <dt className="text-ink-2">Progresso</dt>
+                <dd className="font-semibold numeros">
+                  {detail.data.plan.finished
+                    ? 'Todas pagas'
+                    : detail.data.plan.currentNumber === 0
+                      ? 'Ainda não começou'
+                      : `Parcela ${detail.data.plan.currentNumber} de ${detail.data.plan.installments}`}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-ink-2">Faltam</dt>
+                <dd className="font-semibold numeros">
+                  {detail.data.plan.remainingCount} {detail.data.plan.remainingCount === 1 ? 'parcela' : 'parcelas'} ·{' '}
+                  {money(detail.data.plan.remainingAmount)}
+                </dd>
+              </div>
             </dl>
             <h3 className="mb-2 text-sm font-semibold text-ink-2">Cronograma</h3>
             <ul className="divide-y divide-line rounded-cartao border border-line">
@@ -233,199 +257,5 @@ function InstallmentDetail({ id, onClose }: { id: string; onClose: () => void })
         Todas as parcelas, inclusive as já pagas, serão excluídas. Isso não pode ser desfeito.
       </ConfirmDialog>
     </>
-  )
-}
-
-function InstallmentForm({ onClose }: { onClose: () => void }) {
-  const toast = useToast()
-  const categories = useCategories()
-  const accounts = useAccounts()
-  const cards = useCards()
-  const [kind, setKind] = useState<Kind>('DESPESA')
-  const [description, setDescription] = useState('')
-  const [total, setTotal] = useState('')
-  const [count, setCount] = useState('')
-  const [firstDate, setFirstDate] = useState(today())
-  const [frequency, setFrequency] = useState<Frequency>('MENSAL')
-  const [where, setWhere] = useState('')
-  const [categoryId, setCategoryId] = useState('')
-  const [errors, setErrors] = useState<Record<string, string>>({})
-  const mutation = useFinanceMutation((body: unknown) => api.post('/api/installments', body))
-
-  const totalValue = parseMoneyInput(total)
-  const countValue = Number(count)
-  const preview =
-    totalValue && Number.isInteger(countValue) && countValue >= 2
-      ? `${countValue}x de ${money(Math.floor((totalValue / countValue) * 100) / 100)}`
-      : null
-  const isCard = where.startsWith('card:')
-
-  function submit(event: FormEvent) {
-    event.preventDefault()
-    const next: Record<string, string> = {}
-    if (!description.trim()) next.description = 'Informe a descrição.'
-    if (!totalValue || totalValue <= 0) next.totalAmount = 'Informe o valor total.'
-    if (!Number.isInteger(countValue) || countValue < 2 || countValue > 120) next.installments = 'Use de 2 a 120 parcelas.'
-    setErrors(next)
-    if (Object.keys(next).length) return
-    const [type, id] = where.split(':')
-    mutation.mutate(
-      {
-        kind,
-        description,
-        totalAmount: totalValue,
-        installments: countValue,
-        firstDate,
-        frequency: isCard ? 'MENSAL' : frequency,
-        accountId: type === 'account' ? id : null,
-        cardId: type === 'card' ? id : null,
-        categoryId: categoryId || null,
-      },
-      {
-        onSuccess: () => {
-          toast('Parcelamento cadastrado. As parcelas já aparecem nas projeções.')
-          onClose()
-        },
-        onError: (e) => e instanceof ApiError && setErrors({ ...e.fields, form: e.message }),
-      },
-    )
-  }
-
-  return (
-    <Modal
-      open
-      title="Novo parcelamento"
-      onClose={onClose}
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            Cancelar
-          </Button>
-          <Button type="submit" form="form-parcelamento" loading={mutation.isPending} loadingText="Salvando…">
-            Salvar
-          </Button>
-        </>
-      }
-    >
-      <form id="form-parcelamento" onSubmit={submit} noValidate className="flex flex-col gap-5">
-        <Tabs
-          label="Tipo"
-          value={kind}
-          onChange={(value) => {
-            setKind(value)
-            setCategoryId('')
-            if (value === 'RECEITA' && isCard) setWhere('')
-          }}
-          options={[
-            { value: 'DESPESA', label: 'Despesa' },
-            { value: 'RECEITA', label: 'Receita' },
-          ]}
-        />
-        {errors.form && (
-          <p role="alert" className="rounded-botao bg-danger-bg px-4 py-3 text-sm font-medium text-danger">
-            {errors.form}
-          </p>
-        )}
-        <Field label="Descrição" error={errors.description}>
-          {(id, d) => (
-            <Input
-              id={id}
-              aria-describedby={d}
-              aria-invalid={Boolean(errors.description)}
-              placeholder="Ex.: Geladeira"
-              value={description}
-              maxLength={100}
-              onChange={(e) => setDescription(e.target.value)}
-            />
-          )}
-        </Field>
-        <div className="grid grid-cols-2 gap-5">
-          <Field label="Valor total" error={errors.totalAmount}>
-            {(id, d) => (
-              <MoneyInput
-                id={id}
-                aria-describedby={d}
-                aria-invalid={Boolean(errors.totalAmount)}
-                placeholder="0,00"
-                value={total}
-                onChange={(e) => setTotal(e.target.value)}
-              />
-            )}
-          </Field>
-          <Field label="Parcelas" error={errors.installments} help={preview ?? undefined}>
-            {(id, d) => (
-              <Input
-                id={id}
-                inputMode="numeric"
-                aria-describedby={d}
-                aria-invalid={Boolean(errors.installments)}
-                placeholder="Ex.: 10"
-                value={count}
-                onChange={(e) => setCount(e.target.value.replace(/\D/g, '').slice(0, 3))}
-              />
-            )}
-          </Field>
-        </div>
-        <Field label={kind === 'DESPESA' ? 'Pago com' : 'Recebido em'} optional>
-          {(id) => (
-            <Select id={id} value={where} onChange={(e) => setWhere(e.target.value)}>
-              <option value="">Definir depois</option>
-              <optgroup label="Carteiras">
-                {(accounts.data ?? []).filter((a) => !a.archived).map((a) => (
-                  <option key={a.id} value={`account:${a.id}`}>
-                    {a.name}
-                  </option>
-                ))}
-              </optgroup>
-              {kind === 'DESPESA' && (
-                <optgroup label="Cartões de crédito">
-                  {(cards.data ?? []).filter((c) => !c.archived).map((c) => (
-                    <option key={c.id} value={`card:${c.id}`}>
-                      {c.name}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-            </Select>
-          )}
-        </Field>
-        <div className="grid grid-cols-2 gap-5">
-          <Field label={isCard ? 'Data da compra' : 'Primeira parcela'}>
-            {(id) => <Input id={id} type="date" value={firstDate} onChange={(e) => setFirstDate(e.target.value)} />}
-          </Field>
-          <Field label="Frequência">
-            {(id) => (
-              <Select
-                id={id}
-                value={isCard ? 'MENSAL' : frequency}
-                disabled={isCard}
-                onChange={(e) => setFrequency(e.target.value as Frequency)}
-              >
-                <option value="MENSAL">Mensal</option>
-                <option value="SEMANAL">Semanal</option>
-                <option value="ANUAL">Anual</option>
-              </Select>
-            )}
-          </Field>
-        </div>
-        <Field label="Categoria" optional>
-          {(id) => (
-            <Select id={id} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-              <option value="">Sem categoria</option>
-              {(categories.data ?? []).filter((c) => c.kind === kind).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-        {isCard && (
-          <p className="text-sm text-ink-2">
-            A primeira parcela entra na fatura da data da compra; cada parcela seguinte, na fatura do mês seguinte.
-          </p>
-        )}
-      </form>
-    </Modal>
   )
 }
