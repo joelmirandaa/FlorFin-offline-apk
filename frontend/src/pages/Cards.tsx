@@ -1,11 +1,12 @@
-import { ArrowLeft, ChevronLeft, ChevronRight, CreditCard, Pencil, Plus, Trash2, Undo2 } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight, CreditCard, Layers, Pencil, Plus, Trash2, Undo2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 
 import { ConfirmDialog, Modal } from '../components/Modal'
-import { InvoiceBadge, StatusBadge } from '../components/StatusBadge'
+import { InvoiceBadge } from '../components/StatusBadge'
 import { useToast } from '../components/Toast'
 import {
+  Badge,
   Button,
   EmptyState,
   ErrorState,
@@ -61,7 +62,7 @@ function CardVisual({ card }: { card: Card }) {
           </span>
           {card.futureInstallments > 0 && (
             <span>
-              Parcelas futuras <Money value={card.futureInstallments} />
+              Parcelas futuras (já descontadas) <Money value={card.futureInstallments} />
             </span>
           )}
         </p>
@@ -273,11 +274,18 @@ export function CardDetailPage() {
                         <p className="flex flex-wrap items-center gap-2 text-sm text-ink-2">
                           {shortDate(tx.date)}
                           {tx.categoryId && <span>· {categories.data?.find((c) => c.id === tx.categoryId)?.name}</span>}
-                          {tx.installmentPlanId && <StatusBadge status="NO_CARTAO" />}
+                          {tx.installmentPlanId && <Badge tone="brand">Parcelada</Badge>}
                         </p>
                       </div>
                       <Money value={tx.amount} kind="DESPESA" className="font-semibold" />
-                      {!tx.installmentPlanId && (
+                      {tx.installmentPlanId ? (
+                        <IconButton
+                          label={`Ver parcelamento de ${tx.description}`}
+                          onClick={() => navigate(`/parcelamentos?ver=${tx.installmentPlanId}`)}
+                        >
+                          <Layers className="size-5" />
+                        </IconButton>
+                      ) : (
                         <IconButton label={`Editar ${tx.description}`} onClick={() => openForm({ editing: tx })}>
                           <Pencil className="size-5" />
                         </IconButton>

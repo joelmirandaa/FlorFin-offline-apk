@@ -95,19 +95,31 @@
 - Situação da fatura: **aberta** (antes do fechamento), **fechada** (fechou e não venceu), **atrasada** (venceu sem
   pagamento) e **paga**.
 - Pagar a fatura registra o valor total dela. O pagamento pode ser desfeito.
-- **Limite disponível** = limite total − tudo o que ainda não foi pago no cartão, inclusive parcelas futuras.
+- **Limite disponível** = limite total − tudo o que ainda não foi pago no cartão, inclusive parcelas futuras. Uma compra
+  parcelada ocupa o **total** no limite; cada parcela volta para o limite quando a fatura dela é paga.
+- Em "Nova compra" no cartão, o tipo de compra é **À vista** ou **Parcelada** (vira um parcelamento, item 5).
 - Mudar o dia de fechamento vale para compras novas: as já lançadas continuam na fatura em que foram registradas.
 - **Parcelas futuras** (painel e tela de cartões) = parcelas em faturas depois da fatura mostrada, ainda não pagas.
 
 ## 5. Parcelamentos
 
-- O total é dividido em parcelas iguais arredondadas para baixo; a diferença de centavos vai para a **última parcela**.
-  Ex.: R$ 100,00 em 3x = 33,33 + 33,33 + 33,34.
+- O usuário informa o **valor da parcela** e a **quantidade**; o total é parcela × quantidade e aparece no formulário
+  antes de salvar. (A API ainda aceita o valor total, de quem o envia: nesse caso o total é dividido em parcelas iguais
+  arredondadas para baixo e a diferença de centavos vai para a **última parcela**. Ex.: R$ 100,00 em 3x = 33,33 + 33,33 +
+  33,34.)
+- **Onde foi feita a compra**: um cartão cadastrado ou outra forma (boleto, carnê, Pix ou débito em conta, outra).
+  Receitas parceladas não têm forma de pagamento.
+- Parcelamento e compra parcelada no cartão são **um registro só**: o mesmo parcelamento aparece na tela de
+  parcelamentos e, no cartão, uma parcela em cada fatura. Não há lançamento à parte da compra.
 - No cartão, a primeira parcela entra na fatura da data da compra e cada parcela seguinte na fatura do mês seguinte.
   Parcelas no cartão são sempre mensais.
 - Fora do cartão, cada parcela é uma despesa (ou receita) pendente com a sua data.
 - Uma parcela no cartão conta como paga quando a fatura em que ela está é paga.
 - Parcelas não são excluídas uma a uma: exclui-se o parcelamento inteiro.
+- **Progresso**: "Parcela X de N" conta as parcelas que já chegaram (fora do cartão, a data passou; no cartão, a parcela
+  está na fatura atual ou numa anterior), ou as pagas, se forem mais. "Faltam" são as parcelas ainda não pagas.
+- Parcelamentos salvos antes desta regra (migração V3) ganham a forma de pagamento: no cartão, cartão; despesas fora do
+  cartão, "outra forma". Valores e parcelas não mudam.
 
 ## 6. Resumo do mês, relatórios e histórico
 

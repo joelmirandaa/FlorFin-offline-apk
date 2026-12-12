@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 
 import { type Database, migrate } from './database'
 import { wrapSqlJs } from './drivers/sqljs'
-import { SCHEMA_VERSION } from './schema'
+import { MIGRATIONS, SCHEMA_VERSION } from './schema'
 
 const require = createRequire(import.meta.url)
 const SQL = await initSqlJs({ locateFile: (file) => require.resolve(`sql.js/dist/${file}`) })
@@ -58,6 +58,28 @@ describe('migrações', () => {
     expect(total).toBe(18)
     const [{ perfis }] = await db.query<{ perfis: number }>('SELECT count(*) AS perfis FROM profile')
     expect(perfis).toBe(1)
+  })
+
+  it('V3: parcelamentos já salvos ganham a forma de pagamento sem mudar valores', async () => {
+    const old = wrapSqlJs(new SQL.Database())
+    await old.exec('CREATE TABLE schema_version (version INTEGER NOT NULL); INSERT INTO schema_version VALUES (2);')
+    await old.exec(MIGRATIONS[0])
+    await old.exec(MIGRATIONS[1])
+    await old.exec(`
+      INSERT INTO cards (id, name, credit_limit, closing_day, due_day) VALUES ('c1', 'Roxinho', 500000, 3, 10);
+      INSERT INTO installment_plans (id, kind, description, total_amount, installments, first_date, frequency, card_id)
+        VALUES ('p1', 'DESPESA', 'TV', 120000, 10, '2026-10-20', 'MENSAL', 'c1');
+      INSERT INTO installment_plans (id, kind, description, total_amount, installments, first_date, frequency)
+        VALUES ('p2', 'DESPESA', 'Sofá', 90000, 3, '2026-10-20', 'MENSAL');
+      INSERT INTO installment_plans (id, kind, description, total_amount, installments, first_date, frequency)
+        VALUES ('p3', 'RECEITA', 'Venda', 30000, 3, '2026-10-20', 'MENSAL');
+    `)
+    await migrate(old)
+    expect(await old.query('SELECT id, total_amount, payment_method FROM installment_plans ORDER BY id')).toEqual([
+      { id: 'p1', total_amount: 120000, payment_method: 'CARTAO' },
+      { id: 'p2', total_amount: 90000, payment_method: 'OUTRO' },
+      { id: 'p3', total_amount: 30000, payment_method: null },
+    ])
   })
 
   it('recusa um banco de uma versão mais nova do app', async () => {
