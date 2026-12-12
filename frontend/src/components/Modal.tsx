@@ -1,10 +1,13 @@
 import { X } from 'lucide-react'
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
+import { useBackHandler } from '../lib/back'
 import { Button, IconButton } from './ui'
 
 /**
- * Modal acessível com <dialog>: foco preso, fecha com Esc e pelo ✕.
+ * Modal acessível com <dialog>: foco preso, fecha com Esc, pelo ✕, tocando fora e pelo voltar do Android.
+ * Com `dirty` (formulário com dados não salvos), pergunta antes de descartar.
  * No celular ocupa a tela inteira; no desktop, até 560 px.
  */
 export function Modal({
@@ -13,15 +16,27 @@ export function Modal({
   onClose,
   children,
   footer,
+  dirty = false,
 }: {
   open: boolean
   title: string
   onClose: () => void
   children: ReactNode
   footer?: ReactNode
+  dirty?: boolean
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false)
+
+  /** Fechar sem salvar: ✕, Esc, toque fora ou voltar. */
+  function requestClose() {
+    if (dirty) setConfirmingDiscard(true)
+    else onClose()
+  }
+
+  // Enquanto a pergunta de descarte está aberta, é ela que recebe o voltar (ela se registra depois, por cima).
+  useBackHandler(open, requestClose)
 
   useEffect(() => {
     const dialog = ref.current
@@ -45,11 +60,12 @@ export function Modal({
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault()
-        onClose()
+        // Esc na pergunta de descarte fecha só a pergunta.
+        if (event.target === ref.current) requestClose()
       }}
       onClick={(event) => {
         if (event.target === ref.current) {
-          onClose()
+          requestClose()
         }
       }}
       className="m-0 h-dvh max-h-dvh w-full max-w-full bg-surface pt-[var(--inset-top)] pb-[var(--inset-bottom)] md:pt-0 md:pb-0 text-ink backdrop:bg-noite/55 md:m-auto md:h-auto md:max-h-[90dvh] md:max-w-[560px] md:rounded-modal md:shadow-card"
@@ -60,7 +76,7 @@ export function Modal({
             <h2 id={titleId} className="text-[20px]">
               {title}
             </h2>
-            <IconButton label="Fechar" onClick={onClose}>
+            <IconButton label="Fechar" onClick={requestClose}>
               <X className="size-5" />
             </IconButton>
           </header>
@@ -68,6 +84,25 @@ export function Modal({
           {footer && <footer className="flex flex-col-reverse gap-2 border-t border-line px-5 py-4 md:flex-row md:justify-end">{footer}</footer>}
         </div>
       )}
+      {open &&
+        confirmingDiscard &&
+        createPortal(
+          <ConfirmDialog
+            open
+            danger
+            title="Descartar alterações?"
+            confirmLabel="Descartar"
+            cancelLabel="Continuar editando"
+            onClose={() => setConfirmingDiscard(false)}
+            onConfirm={() => {
+              setConfirmingDiscard(false)
+              onClose()
+            }}
+          >
+            Os dados preenchidos ainda não foram salvos e serão perdidos.
+          </ConfirmDialog>,
+          document.body,
+        )}
     </dialog>
   )
 }
@@ -81,11 +116,13 @@ export function ConfirmDialog({
   onClose,
   loading,
   danger,
+  cancelLabel = 'Cancelar',
 }: {
   open: boolean
   title: string
   children: ReactNode
   confirmLabel: string
+  cancelLabel?: string
   onConfirm: () => void
   onClose: () => void
   loading?: boolean
@@ -99,7 +136,7 @@ export function ConfirmDialog({
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
-            Cancelar
+            {cancelLabel}
           </Button>
           <Button variant={danger ? 'danger' : 'primary'} loading={loading} onClick={onConfirm}>
             {confirmLabel}

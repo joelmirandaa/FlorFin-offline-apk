@@ -4,6 +4,7 @@ import { Modal } from '../components/Modal'
 import { useToast } from '../components/Toast'
 import { Button, Field, Input, MoneyInput, Select } from '../components/ui'
 import { api, ApiError } from '../lib/api'
+import { useDirty } from '../lib/back'
 import { addMonths, currentMonth, moneyInput, parseMoneyInput, shortDate, today } from '../lib/format'
 import { useCards, useCategories, useFinanceMutation } from '../lib/queries'
 import type { Subscription } from '../lib/types'
@@ -58,6 +59,7 @@ export function SubscriptionForm({
   )
 
   const selectedCategory = categoryId ?? defaultCategory
+  const dirty = useDirty({ name, amount, day, cardId, categoryId })
   const dayValue = Number(day)
   const validDay = day !== '' && Number.isInteger(dayValue) && dayValue >= 1 && dayValue <= 31
   const activeCards = (cards.data ?? []).filter((c) => !c.archived || c.id === cardId)
@@ -94,6 +96,7 @@ export function SubscriptionForm({
       open
       title={subscription ? 'Editar assinatura' : 'Nova assinatura'}
       onClose={onClose}
+      dirty={dirty}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>

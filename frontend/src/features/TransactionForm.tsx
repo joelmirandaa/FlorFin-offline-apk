@@ -9,6 +9,7 @@ import { moneyInput, parseMoneyInput, shortDate, today } from '../lib/format'
 import { isDone } from '../lib/labels'
 import { useAccounts, useCards, useCategories, useFinanceMutation } from '../lib/queries'
 import type { Frequency, Kind, Transaction } from '../lib/types'
+import { useDirty } from '../lib/back'
 import { InstallmentForm, type InstallmentFormInitial } from './InstallmentForm'
 import { SubscriptionForm, type SubscriptionFormInitial } from './SubscriptionForm'
 import { DeleteDialog } from './TransactionList'
@@ -170,6 +171,7 @@ function TransactionForm({
   const [formError, setFormError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
 
+  const dirty = useDirty({ description, amount, date, categoryId, paymentMethod, frequency, settledChoice, scope })
   const isCard = paymentMethod.startsWith('card:')
   const isInstallment = Boolean(editing?.installmentPlanId)
   const editingDone = editing ? isDone(editing) : false
@@ -260,6 +262,7 @@ function TransactionForm({
         open={!deleting}
         title={title}
         onClose={onClose}
+        dirty={dirty}
         footer={
           <>
             {editing && (
