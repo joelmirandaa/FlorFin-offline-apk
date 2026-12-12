@@ -12,6 +12,7 @@ import type {
   InvoiceDetail,
   Me,
   Report,
+  Subscription,
   Transaction,
 } from './types'
 
@@ -24,6 +25,7 @@ export const keys = {
   invoice: (cardId: string, month: string) => ['cards', cardId, 'invoice', month] as const,
   transactions: (params: string) => ['transactions', params] as const,
   installments: ['installments'] as const,
+  subscriptions: ['subscriptions'] as const,
   installment: (id: string) => ['installments', id] as const,
   dashboard: (month: string) => ['dashboard', month] as const,
   calendar: (month: string) => ['calendar', month] as const,
@@ -86,6 +88,10 @@ export function useTransactions(params: URLSearchParams) {
 
 export function useInstallments() {
   return useQuery({ queryKey: keys.installments, queryFn: () => api.get<Installment[]>('/api/installments') })
+}
+
+export function useSubscriptions() {
+  return useQuery({ queryKey: keys.subscriptions, queryFn: () => api.get<Subscription[]>('/api/subscriptions') })
 }
 
 export function useInstallment(id: string | null) {

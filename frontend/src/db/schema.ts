@@ -172,6 +172,31 @@ UPDATE installment_plans
    SET payment_method = CASE WHEN card_id IS NOT NULL THEN 'CARTAO' WHEN kind = 'DESPESA' THEN 'OUTRO' ELSE NULL END;
 `
 
-export const MIGRATIONS: readonly string[] = [V1, V2, V3]
+/**
+ * V4: assinaturas no cartão (Netflix, plano de celular). A assinatura gera uma compra por mês na fatura, só quando o
+ * mês chega: o limite fica ocupado apenas pela cobrança do mês, nunca pelas futuras.
+ * Meses em 'YYYY-MM'. `last_charged_month` é o último mês já lançado (nulo antes da primeira cobrança).
+ */
+const V4 = `
+CREATE TABLE subscriptions (
+    id                  TEXT    PRIMARY KEY,
+    card_id             TEXT    NOT NULL REFERENCES cards (id) ON DELETE CASCADE,
+    name                TEXT    NOT NULL CHECK (length(name) BETWEEN 1 AND 120),
+    amount              INTEGER NOT NULL CHECK (amount > 0),
+    billing_day         INTEGER NOT NULL CHECK (billing_day BETWEEN 1 AND 31),
+    category_id         TEXT    REFERENCES categories (id) ON DELETE SET NULL,
+    status              TEXT    NOT NULL DEFAULT 'ATIVA' CHECK (status IN ('ATIVA', 'PAUSADA', 'CANCELADA')),
+    first_month         TEXT    NOT NULL,
+    last_charged_month  TEXT,
+    created_at          TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    canceled_at         TEXT
+);
+
+ALTER TABLE transactions ADD COLUMN subscription_id TEXT REFERENCES subscriptions (id) ON DELETE SET NULL;
+
+CREATE INDEX ix_transactions_subscription ON transactions (subscription_id);
+`
+
+export const MIGRATIONS: readonly string[] = [V1, V2, V3, V4]
 
 export const SCHEMA_VERSION = MIGRATIONS.length

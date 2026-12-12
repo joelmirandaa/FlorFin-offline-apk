@@ -489,3 +489,110 @@ describe('carteiras e receitas avulsas', () => {
     expect(accounts.find((a: Json) => a.id === account).balance).toBe(1200)
   })
 })
+
+describe('assinaturas no cartão', () => {
+  const charges = async () =>
+    t.query("SELECT due_date, invoice_month, amount FROM transactions WHERE subscription_id IS NOT NULL ORDER BY due_date")
+  const limit = async (card: string) => (await ok('GET', '/api/cards')).find((c: Json) => c.id === card).availableLimit
+  const create = (card: string, extra: Json = {}) =>
+    ok('POST', '/api/subscriptions', { cardId: card, name: 'Netflix', amount: 55.9, billingDay: 15, ...extra })
+
+  it('lança a cobrança do mês na fatura e só ela ocupa o limite; os meses seguintes entram quando chegam', async () => {
+    const card = await newCard()
+    const sub = await create(card)
+    expect(sub).toMatchObject({ status: 'ATIVA', amount: 55.9, billingDay: 15, nextChargeDate: '2026-12-15', cardName: 'Roxinho' })
+    expect(await charges()).toEqual([{ due_date: '2026-12-15', invoice_month: '2027-01-01', amount: 5590 }])
+    expect(await limit(card)).toBe(2944.1)
+    const invoice = await ok('GET', `/api/cards/${card}/invoices/2027-01`)
+    expect(invoice.purchases.map((tx: Json) => [tx.description, tx.subscriptionId])).toEqual([['Netflix', sub.id]])
+
+    t.setToday('2027-01-20')
+    await ok('GET', '/api/subscriptions')
+    expect((await charges()).map((c: Json) => c.due_date)).toEqual(['2026-12-15', '2027-01-15'])
+
+    // Meses sem abrir o app: cada mês que passou entra uma vez, os futuros não.
+    t.setToday('2027-03-01')
+    expect((await ok('GET', '/api/subscriptions'))[0].nextChargeDate).toBe('2027-03-15')
+    expect((await charges()).map((c: Json) => c.due_date)).toEqual(['2026-12-15', '2027-01-15', '2027-02-15', '2027-03-15'])
+    await ok('GET', '/api/dashboard')
+    expect(await charges()).toHaveLength(4)
+  })
+
+  it('se o dia da cobrança já passou neste mês, a primeira é no mês que vem', async () => {
+    const card = await newCard()
+    expect(await create(card, { billingDay: 5 })).toMatchObject({ nextChargeDate: '2027-01-05' })
+    expect(await charges()).toEqual([])
+    expect(await limit(card)).toBe(3000)
+  })
+
+  it('reajuste vale para a cobrança que ainda não aconteceu e para os próximos meses', async () => {
+    const card = await newCard()
+    const sub = await create(card)
+    const body = { cardId: card, name: 'Netflix Premium', amount: 60, billingDay: 15 }
+    await ok('PUT', `/api/subscriptions/${sub.id}`, body)
+    expect((await charges()).map((c: Json) => c.amount)).toEqual([6000])
+
+    t.setToday('2026-12-20')
+    await ok('PUT', `/api/subscriptions/${sub.id}`, { ...body, amount: 70 })
+    t.setToday('2027-01-02')
+    await ok('GET', '/api/subscriptions')
+    expect((await charges()).map((c: Json) => c.amount)).toEqual([6000, 7000])
+    expect(await message('PUT', `/api/subscriptions/${sub.id}`, { ...body, cardId: await newCard() }))
+      .toBe('Para trocar o cartão, cancele esta assinatura e cadastre de novo no outro cartão.')
+  })
+
+  it('pausada não lança nada; ao retomar, volta a cobrar a partir do mês atual', async () => {
+    const card = await newCard()
+    const sub = await create(card)
+    expect(await ok('POST', `/api/subscriptions/${sub.id}/pause`)).toMatchObject({ status: 'PAUSADA' })
+    expect(await charges()).toEqual([])
+    expect(await limit(card)).toBe(3000)
+
+    t.setToday('2027-02-10')
+    await ok('GET', '/api/subscriptions')
+    expect(await charges()).toEqual([])
+    expect(await ok('POST', `/api/subscriptions/${sub.id}/resume`)).toMatchObject({ status: 'ATIVA', nextChargeDate: '2027-02-15' })
+    expect((await charges()).map((c: Json) => c.due_date)).toEqual(['2027-02-15'])
+  })
+
+  it('cancelada para de entrar nas faturas seguintes; o que já foi cobrado fica', async () => {
+    const card = await newCard()
+    const sub = await create(card)
+    t.setToday('2026-12-15')
+    expect(await ok('POST', `/api/subscriptions/${sub.id}/cancel`)).toMatchObject({ status: 'CANCELADA', canceledAt: '2026-12-15' })
+    t.setToday('2027-03-01')
+    await ok('GET', '/api/subscriptions')
+    expect((await charges()).map((c: Json) => c.due_date)).toEqual(['2026-12-15'])
+    expect(await message('POST', `/api/subscriptions/${sub.id}/resume`)).toBe('Só assinaturas pausadas podem ser retomadas.')
+    expect(await message('PUT', `/api/subscriptions/${sub.id}`, { cardId: card, name: 'X', amount: 1, billingDay: 1 }))
+      .toBe('Esta assinatura foi cancelada.')
+  })
+
+  it('a cobrança só é alterada pela assinatura; valida os campos', async () => {
+    const card = await newCard()
+    await create(card)
+    const [charge] = await ok('GET', `/api/transactions?cardId=${card}`)
+    const expected = 'Esta é a cobrança de uma assinatura. Para mudar o valor, pausar ou cancelar, use a tela de assinaturas.'
+    expect(await message('DELETE', `/api/transactions/${charge.id}`)).toBe(expected)
+    expect(await message('PUT', `/api/transactions/${charge.id}`, { kind: 'DESPESA', description: 'X', amount: 1, date: TODAY, cardId: card }))
+      .toBe(expected)
+    expect((await send('POST', '/api/subscriptions', { name: '', amount: 0, billingDay: 32 })).body.fields).toEqual({
+      cardId: 'Escolha o cartão.',
+      name: 'Informe o nome da assinatura.',
+      amount: 'O valor precisa ser maior que zero.',
+      billingDay: 'Use um dia de 1 a 31.',
+    })
+  })
+
+  it('entra no backup e um backup antigo, sem assinaturas, ainda restaura', async () => {
+    const card = await newCard()
+    await create(card)
+    const backup = await ok('GET', '/api/backup')
+    expect(backup.data.subscriptions).toHaveLength(1)
+    await ok('POST', '/api/backup', backup)
+    expect(await ok('GET', '/api/subscriptions')).toHaveLength(1)
+    const { subscriptions: _ignored, ...older } = backup.data
+    await ok('POST', '/api/backup', { ...backup, schemaVersion: 2, data: { ...older, transactions: [] } })
+    expect(await ok('GET', '/api/subscriptions')).toEqual([])
+  })
+})

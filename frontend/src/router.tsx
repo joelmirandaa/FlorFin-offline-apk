@@ -10,6 +10,7 @@ const Accounts = lazy(() => import('./pages/Accounts'))
 const Cards = lazy(() => import('./pages/Cards').then((m) => ({ default: m.CardsPage })))
 const CardDetail = lazy(() => import('./pages/Cards').then((m) => ({ default: m.CardDetailPage })))
 const Installments = lazy(() => import('./pages/Installments'))
+const Subscriptions = lazy(() => import('./pages/Subscriptions'))
 const Calendar = lazy(() => import('./pages/Calendar'))
 const Reports = lazy(() => import('./pages/Reports'))
 const Profile = lazy(() => import('./pages/Profile'))
@@ -25,6 +26,7 @@ export const router = createBrowserRouter([
       { path: 'cartoes', element: <Cards /> },
       { path: 'cartoes/:id', element: <CardDetail /> },
       { path: 'parcelamentos', element: <Installments /> },
+      { path: 'assinaturas', element: <Subscriptions /> },
       { path: 'calendario', element: <Calendar /> },
       { path: 'relatorios', element: <Reports /> },
       { path: 'perfil', element: <Profile /> },

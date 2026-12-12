@@ -46,6 +46,7 @@ describe('migrações', () => {
       'invoice_payments',
       'profile',
       'schema_version',
+      'subscriptions',
       'transactions',
     ])
     const [{ version }] = await db.query<{ version: number }>('SELECT version FROM schema_version')

@@ -10,6 +10,7 @@ import {
   Menu,
   Plus,
   ReceiptText,
+  Repeat,
   UserRound,
   Wallet,
   X,
@@ -32,6 +33,7 @@ const NAV = [
   { to: '/contas', label: 'Carteiras', icon: Wallet },
   { to: '/cartoes', label: 'Cartões', icon: CreditCard },
   { to: '/parcelamentos', label: 'Parcelamentos', icon: Layers },
+  { to: '/assinaturas', label: 'Assinaturas', icon: Repeat },
   { to: '/calendario', label: 'Calendário', icon: CalendarDays },
   { to: '/relatorios', label: 'Relatórios', icon: BarChart3 },
 ]
@@ -40,6 +42,7 @@ const NAV = [
 const MORE_NAV = [
   { to: '/contas', label: 'Carteiras', icon: Wallet },
   { to: '/cartoes', label: 'Cartões', icon: CreditCard },
+  { to: '/assinaturas', label: 'Assinaturas', icon: Repeat },
   { to: '/relatorios', label: 'Relatórios', icon: BarChart3 },
   { to: '/perfil', label: 'Perfil e configurações', icon: UserRound },
 ]

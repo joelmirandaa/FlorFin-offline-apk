@@ -96,8 +96,10 @@
   pagamento) e **paga**.
 - Pagar a fatura registra o valor total dela. O pagamento pode ser desfeito.
 - **Limite disponível** = limite total − tudo o que ainda não foi pago no cartão, inclusive parcelas futuras. Uma compra
-  parcelada ocupa o **total** no limite; cada parcela volta para o limite quando a fatura dela é paga.
-- Em "Nova compra" no cartão, o tipo de compra é **À vista** ou **Parcelada** (vira um parcelamento, item 5).
+  parcelada ocupa o **total** no limite; cada parcela volta para o limite quando a fatura dela é paga. Uma assinatura ocupa
+  só a cobrança do mês (item 5.1).
+- Em "Nova compra" no cartão, o tipo de compra é **À vista**, **Parcelada** (vira um parcelamento, item 5) ou
+  **Assinatura** (item 5.1). No cartão não há mais "repetição": o que se repete todo mês é assinatura.
 - Mudar o dia de fechamento vale para compras novas: as já lançadas continuam na fatura em que foram registradas.
 - **Parcelas futuras** (painel e tela de cartões) = parcelas em faturas depois da fatura mostrada, ainda não pagas.
 
@@ -120,6 +122,23 @@
   está na fatura atual ou numa anterior), ou as pagas, se forem mais. "Faltam" são as parcelas ainda não pagas.
 - Parcelamentos salvos antes desta regra (migração V3) ganham a forma de pagamento: no cartão, cartão; despesas fora do
   cartão, "outra forma". Valores e parcelas não mudam.
+
+## 5.1. Assinaturas no cartão
+
+- Assinatura (Netflix, plano de celular) tem nome, **valor mensal**, **dia da cobrança**, cartão e categoria.
+- A primeira cobrança é a próxima data de cobrança a partir de hoje: se o dia já passou neste mês, começa no mês seguinte.
+- Todo mês a cobrança entra **sozinha** na fatura, quando o mês chega (cada vez que o app lê os dados, os meses que
+  chegaram e ainda não foram lançados entram, uma vez cada). A data é o dia da cobrança (31 em fevereiro vira o último dia)
+  e a fatura segue o fechamento do cartão.
+- **Só a cobrança do mês ocupa o limite**: os meses seguintes não são lançados antes da hora, então não reservam limite
+  (diferente do parcelamento).
+- **Reajuste**: mudar o valor (ou o dia) vale para a cobrança que ainda não aconteceu e para os meses seguintes; as já
+  cobradas ficam como foram.
+- **Pausar**: a cobrança do mês que ainda não aconteceu sai da fatura e nada é lançado até retomar. Ao **retomar**, volta a
+  cobrar a partir do mês atual; os meses pausados não são cobrados.
+- **Cancelar**: para de entrar nas faturas seguintes; o que já foi cobrado fica. Cancelada não pode ser retomada.
+- A cobrança na fatura não é editada nem excluída sozinha: muda-se pela assinatura.
+- A tela de assinaturas lista as ativas com o **total mensal** gasto com elas; pausadas e canceladas ficam em abas.
 
 ## 6. Resumo do mês, relatórios e histórico
 
