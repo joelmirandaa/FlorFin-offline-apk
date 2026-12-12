@@ -22,6 +22,7 @@ import {
 } from '../components/ui'
 import { useTransactionForm } from '../features/TransactionForm'
 import { api, ApiError } from '../lib/api'
+import { useDirty, useGoBack } from '../lib/back'
 import { moneyInput, monthLabel, parseMoneyInput, shortDate, today } from '../lib/format'
 import { useAccounts, useCards, useCategories, useFinanceMutation, useInvoice, useSubscriptions } from '../lib/queries'
 import type { Card } from '../lib/types'
@@ -138,6 +139,7 @@ export function CardsPage() {
 export function CardDetailPage() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
+  const goBack = useGoBack()
   const toast = useToast()
   const [params, setParams] = useSearchParams()
   const cards = useCards()
@@ -174,10 +176,15 @@ export function CardDetailPage() {
 
   return (
     <div>
-      <Link to="/cartoes" className="mb-4 inline-flex items-center gap-2 text-sm font-semibold text-accent hover:underline">
+      {/* Mesmo comportamento do voltar do Android: volta para a tela anterior (sem histórico, para Cartões). */}
+      <button
+        type="button"
+        onClick={() => goBack('/cartoes')}
+        className="mb-4 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent hover:underline"
+      >
         <ArrowLeft className="size-4" aria-hidden="true" />
-        Cartões
-      </Link>
+        Voltar
+      </button>
       <PageHeader
         title={card.name}
         description={`Fecha todo dia ${card.closingDay} · vence todo dia ${card.dueDay}`}
@@ -457,6 +464,7 @@ function CardForm({ card, onClose }: { card: Card | null; onClose: () => void })
   const [dueDay, setDueDay] = useState(String(card?.dueDay ?? ''))
   const [paymentAccountId, setPaymentAccountId] = useState(card?.paymentAccountId ?? '')
   const [errors, setErrors] = useState<Record<string, string>>({})
+  const dirty = useDirty({ name, limit, closingDay, dueDay, paymentAccountId })
   const mutation = useFinanceMutation((body: unknown) =>
     card ? api.put(`/api/cards/${card.id}`, body) : api.post('/api/cards', body),
   )
@@ -491,6 +499,7 @@ function CardForm({ card, onClose }: { card: Card | null; onClose: () => void })
       open
       title={card ? 'Editar cartão' : 'Novo cartão'}
       onClose={onClose}
+      dirty={dirty}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>

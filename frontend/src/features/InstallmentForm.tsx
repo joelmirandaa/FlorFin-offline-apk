@@ -4,6 +4,7 @@ import { Modal } from '../components/Modal'
 import { useToast } from '../components/Toast'
 import { Button, Field, Input, Money, MoneyInput, Select, Tabs } from '../components/ui'
 import { api, ApiError } from '../lib/api'
+import { useDirty } from '../lib/back'
 import { moneyInput, parseMoneyInput, today } from '../lib/format'
 import { paymentMethodLabel } from '../lib/labels'
 import { useAccounts, useCards, useCategories, useFinanceMutation } from '../lib/queries'
@@ -44,6 +45,7 @@ export function InstallmentForm({ onClose, initial = {} }: { onClose: () => void
   const [errors, setErrors] = useState<Record<string, string>>({})
   const mutation = useFinanceMutation((body: unknown) => api.post('/api/installments', body))
 
+  const dirty = useDirty({ kind, description, amount, count, firstDate, frequency, where, accountId, categoryId })
   const expense = kind === 'DESPESA'
   const isCard = expense && where.startsWith('card:')
   const amountValue = parseMoneyInput(amount)
@@ -96,6 +98,7 @@ export function InstallmentForm({ onClose, initial = {} }: { onClose: () => void
       open
       title={fromCard ? 'Compra parcelada' : 'Novo parcelamento'}
       onClose={onClose}
+      dirty={dirty}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>

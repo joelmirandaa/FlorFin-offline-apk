@@ -8,6 +8,7 @@ import { StatusBadge } from '../components/StatusBadge'
 import { useToast } from '../components/Toast'
 import { Alert, Button, Field, Input, Money, MoneyInput, Select, cx } from '../components/ui'
 import { api, ApiError } from '../lib/api'
+import { useBackHandler } from '../lib/back'
 import { money, moneyInput, parseMoneyInput, shortDate, today, weekdayDate } from '../lib/format'
 import { isDone, isPending } from '../lib/labels'
 import { usePrefs } from '../lib/prefs'
@@ -154,6 +155,8 @@ export function RowMenu({ items }: { items: (MenuItem | false | undefined | null
   const buttonRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLUListElement>(null)
   const visible = items.filter(Boolean) as MenuItem[]
+  // Voltar com o menu aberto fecha o menu.
+  useBackHandler(open, () => setOpen(false))
 
   useLayoutEffect(() => {
     if (!open) {
