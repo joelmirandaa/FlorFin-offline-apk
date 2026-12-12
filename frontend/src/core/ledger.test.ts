@@ -60,6 +60,7 @@ function base(kind: Kind, amount: number, date: LocalDate, description: string):
     categoryId: null,
     installmentPlanId: null,
     installmentNumber: null,
+    subscriptionId: null,
   }
 }
 

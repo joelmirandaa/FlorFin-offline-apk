@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronLeft, ChevronRight, CreditCard, Layers, Pencil, Plus, Trash2, Undo2 } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight, CreditCard, Layers, Pencil, Plus, Repeat, Trash2, Undo2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 
@@ -23,7 +23,7 @@ import {
 import { useTransactionForm } from '../features/TransactionForm'
 import { api, ApiError } from '../lib/api'
 import { moneyInput, monthLabel, parseMoneyInput, shortDate, today } from '../lib/format'
-import { useAccounts, useCards, useCategories, useFinanceMutation, useInvoice } from '../lib/queries'
+import { useAccounts, useCards, useCategories, useFinanceMutation, useInvoice, useSubscriptions } from '../lib/queries'
 import type { Card } from '../lib/types'
 
 /** Cartão visual: nome, instituição e barra de limite usado. */
@@ -200,8 +200,9 @@ export function CardDetailPage() {
       />
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-1">
+        <div className="flex flex-col gap-3 lg:col-span-1">
           <CardVisual card={card} />
+          <CardSubscriptions cardId={card.id} />
         </div>
 
         <Panel className="lg:col-span-2">
@@ -275,10 +276,15 @@ export function CardDetailPage() {
                           {shortDate(tx.date)}
                           {tx.categoryId && <span>· {categories.data?.find((c) => c.id === tx.categoryId)?.name}</span>}
                           {tx.installmentPlanId && <Badge tone="brand">Parcelada</Badge>}
+                          {tx.subscriptionId && <Badge tone="brand">Assinatura</Badge>}
                         </p>
                       </div>
                       <Money value={tx.amount} kind="DESPESA" className="font-semibold" />
-                      {tx.installmentPlanId ? (
+                      {tx.subscriptionId ? (
+                        <IconButton label={`Gerenciar assinatura ${tx.description}`} onClick={() => navigate('/assinaturas')}>
+                          <Repeat className="size-5" />
+                        </IconButton>
+                      ) : tx.installmentPlanId ? (
                         <IconButton
                           label={`Ver parcelamento de ${tx.description}`}
                           onClick={() => navigate(`/parcelamentos?ver=${tx.installmentPlanId}`)}
@@ -326,11 +332,34 @@ export function CardDetailPage() {
             })
           }
         >
-          Excluir <strong className="text-ink">{card.name}</strong>? Todas as compras, parcelamentos e faturas deste
-          cartão também serão excluídos. Isso não pode ser desfeito.
+          Excluir <strong className="text-ink">{card.name}</strong>? Todas as compras, parcelamentos, assinaturas e
+          faturas deste cartão também serão excluídos. Isso não pode ser desfeito.
         </ConfirmDialog>
       )}
     </div>
+  )
+}
+
+/** Resumo das assinaturas ativas do cartão, com o total mensal. */
+function CardSubscriptions({ cardId }: { cardId: string }) {
+  const subscriptions = useSubscriptions()
+  const active = (subscriptions.data ?? []).filter((s) => s.cardId === cardId && s.status === 'ATIVA')
+  if (active.length === 0) return null
+  const total = active.reduce((sum, s) => sum + s.amount, 0)
+  return (
+    <Link
+      to="/assinaturas"
+      className="flex items-center justify-between gap-3 rounded-cartao border border-line bg-surface px-4 py-3 hover:bg-hover"
+    >
+      <span className="flex min-w-0 items-center gap-2 text-sm">
+        <Repeat className="size-4 shrink-0 text-ink-2" aria-hidden="true" />
+        {active.length} {active.length === 1 ? 'assinatura ativa' : 'assinaturas ativas'}
+      </span>
+      <span className="shrink-0 text-sm whitespace-nowrap">
+        <Money value={total} className="font-semibold" />
+        <span className="text-ink-2">/mês</span>
+      </span>
+    </Link>
   )
 }
 

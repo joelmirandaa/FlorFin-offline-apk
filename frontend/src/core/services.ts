@@ -3,7 +3,7 @@
  * lançamentos e parcelamentos), sem o user_id: o app tem um único usuário.
  * Os valores chegam aqui já validados e em centavos (ver localApi.ts).
  */
-import { addDays, addMonthsToMonth, maxDate, type LocalDate, type YearMonth } from './dates'
+import { addDays, addMonthsToMonth, atDay, lengthOfMonth, maxDate, monthOf, type LocalDate, type YearMonth } from './dates'
 import { BusinessError, NotFoundError } from './errors'
 import { cycleOf } from './ledger'
 import {
@@ -18,6 +18,7 @@ import {
   type Kind,
   newId,
   type PaymentMethod,
+  type Subscription,
   type Transaction,
 } from './model'
 import type { Cents } from './money'
@@ -79,6 +80,14 @@ export interface InstallmentData {
   categoryId: string | null
   /** Onde foi feita a compra. Com cartão é sempre CARTAO; nulo (sem cartão) vira OUTRO nas despesas. */
   paymentMethod: PaymentMethod | null
+}
+
+export interface SubscriptionData {
+  cardId: string
+  name: string
+  amount: Cents
+  billingDay: number
+  categoryId: string | null
 }
 
 const BEGINNING = '1900-01-01'
@@ -423,6 +432,7 @@ export class FinanceService {
         throw new BusinessError('Não é possível transformar uma receita em despesa. Exclua e crie de novo.')
       }
       const card = data.cardId === null ? null : await this.requireCard(data.cardId)
+      if (tx.subscriptionId !== null) throw new BusinessError(SUBSCRIPTION_CHARGE)
       if (tx.installmentPlanId !== null && tx.cardId !== data.cardId) {
         throw new BusinessError('Para mudar o cartão de um parcelamento, exclua e cadastre de novo.')
       }
@@ -470,6 +480,7 @@ export class FinanceService {
       if (tx.installmentPlanId !== null) {
         throw new BusinessError('Esta é uma parcela. Para excluir, use a tela de parcelamentos.')
       }
+      if (tx.subscriptionId !== null) throw new BusinessError(SUBSCRIPTION_CHARGE)
       // Excluir um concluído desfaz o efeito no saldo: o saldo é calculado a partir dos lançamentos.
       await this.repo.deleteTransactions([tx.id])
       if (scope === 'FOLLOWING' && tx.seriesId) {
@@ -621,6 +632,176 @@ export class FinanceService {
     })
   }
 
+  // ---------------------------------------------------------------- assinaturas
+
+  async requireSubscription(id: string): Promise<Subscription> {
+    const subscription = await this.repo.subscription(id)
+    if (!subscription) throw new NotFoundError('Assinatura não encontrada.')
+    return subscription
+  }
+
+  /**
+   * Cadastra a assinatura. A primeira cobrança é a próxima data de cobrança a partir de hoje: se o dia já passou neste
+   * mês, começa no mês que vem (a deste mês, se houve, já está na fatura). Lança logo a cobrança se ela é deste mês.
+   */
+  async createSubscription(data: SubscriptionData): Promise<Subscription> {
+    return this.tx(async () => {
+      const card = await this.requireCard(data.cardId)
+      const categoryId = await this.optionalCategory(data.categoryId, 'DESPESA')
+      const today = this.today()
+      const month = monthOf(today)
+      const subscription: Subscription = {
+        id: newId(),
+        cardId: card.id,
+        name: data.name.trim(),
+        amount: data.amount,
+        billingDay: data.billingDay,
+        categoryId,
+        status: 'ATIVA',
+        firstMonth: billingDate(month, data.billingDay) >= today ? month : addMonthsToMonth(month, 1),
+        lastChargedMonth: null,
+        createdAt: new Date().toISOString(),
+        canceledAt: null,
+      }
+      await this.repo.saveSubscription(subscription)
+      await this.chargeSubscription(subscription)
+      return subscription
+    })
+  }
+
+  /**
+   * Reajuste ou correção. Valem para as cobranças que ainda não aconteceram (data de hoje em diante, em fatura não
+   * paga) e para os próximos meses; as já cobradas ficam como foram.
+   */
+  async updateSubscription(id: string, data: SubscriptionData): Promise<Subscription> {
+    return this.tx(async () => {
+      const subscription = await this.requireSubscription(id)
+      if (subscription.status === 'CANCELADA') throw new BusinessError('Esta assinatura foi cancelada.')
+      if (data.cardId !== subscription.cardId) {
+        throw new BusinessError('Para trocar o cartão, cancele esta assinatura e cadastre de novo no outro cartão.')
+      }
+      const card = await this.requireCard(subscription.cardId)
+      subscription.name = data.name.trim()
+      subscription.amount = data.amount
+      subscription.billingDay = data.billingDay
+      subscription.categoryId = await this.optionalCategory(data.categoryId, 'DESPESA')
+      await this.repo.saveSubscription(subscription)
+      for (const charge of await this.upcomingCharges(subscription)) {
+        charge.description = subscription.name
+        charge.amount = subscription.amount
+        charge.categoryId = subscription.categoryId
+        charge.dueDate = billingDate(monthOf(charge.dueDate), subscription.billingDay)
+        charge.invoiceMonth = cycleOf(card).invoiceFor(charge.dueDate)
+        await this.repo.saveTransaction(charge)
+      }
+      return subscription
+    })
+  }
+
+  /** Pausa: a cobrança deste mês que ainda não aconteceu sai da fatura, e os próximos meses não são lançados. */
+  async pauseSubscription(id: string): Promise<Subscription> {
+    return this.tx(async () => {
+      const subscription = await this.requireSubscription(id)
+      if (subscription.status !== 'ATIVA') throw new BusinessError('Só assinaturas ativas podem ser pausadas.')
+      subscription.status = 'PAUSADA'
+      await this.stopCharging(subscription)
+      return subscription
+    })
+  }
+
+  /** Retoma a partir deste mês. Os meses em que ficou pausada não são cobrados. */
+  async resumeSubscription(id: string): Promise<Subscription> {
+    return this.tx(async () => {
+      const subscription = await this.requireSubscription(id)
+      if (subscription.status !== 'PAUSADA') throw new BusinessError('Só assinaturas pausadas podem ser retomadas.')
+      subscription.status = 'ATIVA'
+      const previous = addMonthsToMonth(monthOf(this.today()), -1)
+      subscription.lastChargedMonth = laterMonth(
+        subscription.lastChargedMonth ?? addMonthsToMonth(subscription.firstMonth, -1),
+        previous,
+      )
+      await this.repo.saveSubscription(subscription)
+      await this.chargeSubscription(subscription)
+      return subscription
+    })
+  }
+
+  /** Cancela de vez: para de entrar nas faturas seguintes. As cobranças já feitas continuam nas faturas delas. */
+  async cancelSubscription(id: string): Promise<Subscription> {
+    return this.tx(async () => {
+      const subscription = await this.requireSubscription(id)
+      if (subscription.status === 'CANCELADA') throw new BusinessError('Esta assinatura já foi cancelada.')
+      subscription.status = 'CANCELADA'
+      subscription.canceledAt = this.today()
+      await this.stopCharging(subscription)
+      return subscription
+    })
+  }
+
+  /**
+   * Lança na fatura as cobranças das assinaturas ativas até o mês atual. Roda sempre que o app consulta os dados:
+   * assim cada mês entra sozinho quando chega, mesmo que o app fique dias sem ser aberto.
+   */
+  async syncSubscriptions(): Promise<void> {
+    const month = monthOf(this.today())
+    const due = (await this.repo.subscriptions()).filter(
+      (s) => s.status === 'ATIVA' && (s.lastChargedMonth === null || s.lastChargedMonth < month) && s.firstMonth <= month,
+    )
+    if (due.length === 0) return
+    await this.tx(async () => {
+      for (const subscription of due) await this.chargeSubscription(subscription)
+    })
+  }
+
+  private async chargeSubscription(subscription: Subscription): Promise<void> {
+    if (subscription.status !== 'ATIVA') return
+    const card = await this.repo.card(subscription.cardId)
+    if (!card) return
+    const current = monthOf(this.today())
+    let month = subscription.lastChargedMonth === null
+      ? subscription.firstMonth
+      : addMonthsToMonth(subscription.lastChargedMonth, 1)
+    let changed = false
+    for (; month <= current; month = addMonthsToMonth(month, 1)) {
+      const tx = newTransaction('DESPESA')
+      tx.description = subscription.name
+      tx.amount = subscription.amount
+      tx.dueDate = billingDate(month, subscription.billingDay)
+      tx.frequency = 'MENSAL'
+      tx.categoryId = subscription.categoryId
+      tx.cardId = card.id
+      tx.invoiceMonth = cycleOf(card).invoiceFor(tx.dueDate)
+      tx.subscriptionId = subscription.id
+      await this.repo.saveTransaction(tx)
+      subscription.lastChargedMonth = month
+      changed = true
+    }
+    if (changed) await this.repo.saveSubscription(subscription)
+  }
+
+  /** Cobranças lançadas que ainda não aconteceram: data de hoje em diante, em fatura ainda não paga. */
+  private async upcomingCharges(subscription: Subscription): Promise<Transaction[]> {
+    const today = this.today()
+    const result: Transaction[] = []
+    for (const charge of await this.repo.subscriptionCharges(subscription.id)) {
+      if (charge.dueDate < today || charge.invoiceMonth === null) continue
+      if (await this.repo.payment(subscription.cardId, charge.invoiceMonth)) continue
+      result.push(charge)
+    }
+    return result
+  }
+
+  /** Tira das faturas as cobranças que ainda não aconteceram e marca o último mês realmente cobrado. */
+  private async stopCharging(subscription: Subscription): Promise<void> {
+    const upcoming = await this.upcomingCharges(subscription)
+    // Hoje é o dia da cobrança: ela já aconteceu e fica.
+    const removed = upcoming.filter((charge) => charge.dueDate > this.today())
+    await this.repo.deleteTransactions(removed.map((charge) => charge.id))
+    const kept = (await this.repo.subscriptionCharges(subscription.id)).at(-1)
+    subscription.lastChargedMonth = kept ? monthOf(kept.dueDate) : null
+    await this.repo.saveSubscription(subscription)
+  }
+
   // ---------------------------------------------------------------- dados do aparelho
 
   /** Apaga todos os dados e volta o app ao estado de recém-instalado (com as categorias padrão e sem bloqueio). */
@@ -629,6 +810,7 @@ export class FinanceService {
       await this.repo.db.exec(`
         DELETE FROM invoice_payments;
         DELETE FROM transactions;
+        DELETE FROM subscriptions;
         DELETE FROM installment_plans;
         DELETE FROM cards;
         DELETE FROM accounts;
@@ -660,8 +842,21 @@ function newTransaction(kind: Kind): Transaction {
     categoryId: null,
     installmentPlanId: null,
     installmentNumber: null,
+    subscriptionId: null,
   }
 }
+
+/** Data da cobrança da assinatura no mês (dia 31 em fevereiro vira o último dia). */
+export function billingDate(month: YearMonth, billingDay: number): LocalDate {
+  return atDay(month, Math.min(billingDay, lengthOfMonth(month)))
+}
+
+function laterMonth(a: YearMonth, b: YearMonth): YearMonth {
+  return a > b ? a : b
+}
+
+const SUBSCRIPTION_CHARGE =
+  'Esta é a cobrança de uma assinatura. Para mudar o valor, pausar ou cancelar, use a tela de assinaturas.'
 
 /** Carteiras com que todo usuário começa. */
 const DEFAULT_WALLETS: [string, AccountType][] = [

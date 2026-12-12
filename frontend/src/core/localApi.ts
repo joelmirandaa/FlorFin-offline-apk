@@ -33,11 +33,21 @@ import {
   type Kind,
   PAYMENT_METHODS,
   type Profile,
+  type Subscription,
   type Transaction,
 } from './model'
 import { type Cents, fromCents, hasValidDigits, toCents } from './money'
 import { Repository } from './repository'
-import { type AccountData, type CardData, FinanceService, type IncomeData, type Scope, type TransactionData } from './services'
+import {
+  type AccountData,
+  billingDate,
+  type CardData,
+  FinanceService,
+  type IncomeData,
+  type Scope,
+  type SubscriptionData,
+  type TransactionData,
+} from './services'
 
 // ---------------------------------------------------------------- leitura e validação do corpo
 
@@ -190,6 +200,7 @@ function transactionDto(tx: Transaction, today: LocalDate) {
     categoryId: opt(tx.categoryId),
     installmentPlanId: opt(tx.installmentPlanId),
     installmentNumber: opt(tx.installmentNumber),
+    subscriptionId: opt(tx.subscriptionId),
   }
 }
 
@@ -315,7 +326,52 @@ function installmentDto(plan: InstallmentPlan, schedule: Transaction[], ledger: 
   }
 }
 
+/** Próxima cobrança de uma assinatura ativa: a deste mês, se ainda não aconteceu, ou a do mês seguinte ao último lançado. */
+function nextCharge(subscription: Subscription, ledger: Ledger): LocalDate | null {
+  if (subscription.status !== 'ATIVA') return null
+  const upcoming = ledger.transactions
+    .filter((tx) => tx.subscriptionId === subscription.id && tx.dueDate >= ledger.today)
+    .map((tx) => tx.dueDate)
+    .sort()[0]
+  if (upcoming) return upcoming
+  const month = subscription.lastChargedMonth === null
+    ? subscription.firstMonth
+    : addMonthsToMonth(subscription.lastChargedMonth, 1)
+  return billingDate(month, subscription.billingDay)
+}
+
+function subscriptionDto(subscription: Subscription, ledger: Ledger) {
+  return {
+    id: subscription.id,
+    cardId: subscription.cardId,
+    cardName: opt(ledger.card(subscription.cardId)?.name),
+    name: subscription.name,
+    amount: reais(subscription.amount),
+    billingDay: subscription.billingDay,
+    categoryId: opt(subscription.categoryId),
+    status: subscription.status,
+    nextChargeDate: opt(nextCharge(subscription, ledger)),
+    canceledAt: opt(subscription.canceledAt),
+  }
+}
+
 // ---------------------------------------------------------------- leitura dos pedidos
+
+function readSubscription(body: unknown): SubscriptionData {
+  const r = new BodyReader(body)
+  const day = { required: 'Informe o dia da cobrança.', min: 1, max: 31, minMessage: 'Use um dia de 1 a 31.', maxMessage: 'Use um dia de 1 a 31.' }
+  const cardId = r.id('cardId')
+  if (cardId === null) r.errors.cardId = 'Escolha o cartão.'
+  const data = {
+    cardId,
+    name: r.text('name', { required: 'Informe o nome da assinatura.', max: 120 }),
+    amount: r.money('amount', { required: 'Informe o valor mensal.', min: 1, minMessage: 'O valor precisa ser maior que zero.' }),
+    billingDay: r.int('billingDay', day),
+    categoryId: r.id('categoryId'),
+  }
+  r.check()
+  return data as SubscriptionData
+}
 
 function readTransaction(body: unknown): TransactionData {
   const r = new BodyReader(body)
@@ -813,6 +869,29 @@ route('POST', '/api/installments', async ({ body, service, repo, today }) => {
 })
 route('DELETE', '/api/installments/:id', async ({ params, service }) => service.deleteInstallment(params[0]))
 
+// Assinaturas no cartão
+const withSubscription = async (repo: Repository, today: LocalDate, subscription: Subscription) =>
+  subscriptionDto(subscription, await withLedger(repo, today))
+route('GET', '/api/subscriptions', async ({ repo, today }) => {
+  const ledger = await withLedger(repo, today)
+  return (await repo.subscriptions()).map((s) => subscriptionDto(s, ledger))
+})
+route('POST', '/api/subscriptions', async ({ body, service, repo, today }) =>
+  withSubscription(repo, today, await service.createSubscription(readSubscription(body))),
+)
+route('PUT', '/api/subscriptions/:id', async ({ params, body, service, repo, today }) =>
+  withSubscription(repo, today, await service.updateSubscription(params[0], readSubscription(body))),
+)
+route('POST', '/api/subscriptions/:id/pause', async ({ params, service, repo, today }) =>
+  withSubscription(repo, today, await service.pauseSubscription(params[0])),
+)
+route('POST', '/api/subscriptions/:id/resume', async ({ params, service, repo, today }) =>
+  withSubscription(repo, today, await service.resumeSubscription(params[0])),
+)
+route('POST', '/api/subscriptions/:id/cancel', async ({ params, service, repo, today }) =>
+  withSubscription(repo, today, await service.cancelSubscription(params[0])),
+)
+
 // Painel, calendário e relatórios
 route('GET', '/api/dashboard', async ({ query, repo, today }) => {
   const month = readMonth(query.get('month'), today)
@@ -855,6 +934,8 @@ export function createLocalApi(db: Database, options: LocalApiOptions = {}) {
       const match = pattern.exec(url.pathname)
       if (!match) continue
       try {
+        // Cobranças de assinatura do mês entram antes de qualquer leitura (o bloqueio e o backup não mexem nisso).
+        if (!/^\/api\/(lock|backup|data)(\/|$)/.test(url.pathname)) await service.syncSubscriptions()
         const params = match.slice(1).map(decodeURIComponent)
         return await handler({ params, query: url.searchParams, body, service, repo, today: todayFn(), lock })
       } catch (error) {

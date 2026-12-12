@@ -85,6 +85,25 @@ export interface Transaction {
   categoryId?: string
   installmentPlanId?: string
   installmentNumber?: number
+  /** Cobrança mensal de uma assinatura no cartão. */
+  subscriptionId?: string
+}
+
+export type SubscriptionStatus = 'ATIVA' | 'PAUSADA' | 'CANCELADA'
+
+export interface Subscription {
+  id: string
+  cardId: string
+  cardName?: string
+  name: string
+  /** Valor mensal. */
+  amount: number
+  billingDay: number
+  categoryId?: string
+  status: SubscriptionStatus
+  /** Próxima cobrança (só nas ativas). */
+  nextChargeDate?: string
+  canceledAt?: string
 }
 
 export interface InvoiceDetail {
