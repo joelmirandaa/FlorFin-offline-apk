@@ -14,12 +14,16 @@ const TABLES = [
   'categories',
   'accounts',
   'cards',
+  'subscriptions',
   'installment_plans',
   'transactions',
   'invoice_payments',
 ] as const
 
 type Table = (typeof TABLES)[number]
+
+/** Tabelas criadas depois da primeira versão: backups antigos não as têm, e restaurar deixa essas tabelas vazias. */
+const ADDED_LATER: ReadonlySet<Table> = new Set(['subscriptions'])
 
 export interface Backup {
   app: typeof BACKUP_APP
@@ -57,7 +61,7 @@ function validate(input: unknown, columns: Record<Table, Set<string>>): Record<T
   const data = input.data
   const result = {} as Record<Table, Row[]>
   for (const table of TABLES) {
-    const rows = data[table]
+    const rows = data[table] === undefined && ADDED_LATER.has(table) ? [] : data[table]
     if (!Array.isArray(rows)) throw new BusinessError(INVALID)
     for (const row of rows) {
       if (!isObject(row)) throw new BusinessError(INVALID)

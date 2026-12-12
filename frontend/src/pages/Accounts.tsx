@@ -19,6 +19,7 @@ import {
   Skeleton,
 } from '../components/ui'
 import { api, ApiError } from '../lib/api'
+import { useDirty } from '../lib/back'
 import { moneyInput, parseMoneyInput, shortDate, today } from '../lib/format'
 import { accountTypeLabel, incomeSchedule } from '../lib/labels'
 import { useAccounts, useFinanceMutation } from '../lib/queries'
@@ -255,6 +256,7 @@ function AccountForm({ account, onClose }: { account: Account | null; onClose: (
     account ? api.put(`/api/accounts/${account.id}`, body) : api.post('/api/accounts', body),
   )
   const stoppingIncome = Boolean(income) && !hasIncome
+  const dirty = useDirty({ name, institution, type, balance, hasIncome, incomeAmount, incomeDate, frequency })
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -307,6 +309,7 @@ function AccountForm({ account, onClose }: { account: Account | null; onClose: (
       open
       title={account ? 'Editar carteira' : 'Nova carteira'}
       onClose={onClose}
+      dirty={dirty}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>

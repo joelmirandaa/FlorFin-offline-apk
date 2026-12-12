@@ -31,12 +31,23 @@ import {
   isOverdue,
   KINDS,
   type Kind,
+  PAYMENT_METHODS,
   type Profile,
+  type Subscription,
   type Transaction,
 } from './model'
 import { type Cents, fromCents, hasValidDigits, toCents } from './money'
 import { Repository } from './repository'
-import { type AccountData, type CardData, FinanceService, type IncomeData, type Scope, type TransactionData } from './services'
+import {
+  type AccountData,
+  billingDate,
+  type CardData,
+  FinanceService,
+  type IncomeData,
+  type Scope,
+  type SubscriptionData,
+  type TransactionData,
+} from './services'
 
 // ---------------------------------------------------------------- leitura e validação do corpo
 
@@ -189,6 +200,7 @@ function transactionDto(tx: Transaction, today: LocalDate) {
     categoryId: opt(tx.categoryId),
     installmentPlanId: opt(tx.installmentPlanId),
     installmentNumber: opt(tx.installmentNumber),
+    subscriptionId: opt(tx.subscriptionId),
   }
 }
 
@@ -266,11 +278,23 @@ function scheduleOf(ledger: Ledger, plan: InstallmentPlan): Transaction[] {
     .sort((a, b) => (a.installmentNumber ?? 0) - (b.installmentNumber ?? 0))
 }
 
+/**
+ * A parcela já chegou: fora do cartão, quando a data dela passou; no cartão, quando ela está na fatura atual ou numa
+ * anterior. É o "Parcela 3 de 10" mostrado no progresso.
+ */
+function installmentArrived(tx: Transaction, ledger: Ledger): boolean {
+  if (!isCardPurchase(tx)) return tx.dueDate <= ledger.today
+  const card = ledger.card(tx.cardId)
+  return !!card && tx.invoiceMonth !== null && tx.invoiceMonth <= ledger.currentInvoice(card).month
+}
+
 function installmentDto(plan: InstallmentPlan, schedule: Transaction[], ledger: Ledger) {
   let paid = 0
+  let arrived = 0
   let remainingAmount = 0
   let next: LocalDate | null = null
   for (const tx of schedule) {
+    if (installmentArrived(tx, ledger)) arrived++
     if (installmentPaid(tx, ledger)) {
       paid++
     } else {
@@ -291,14 +315,63 @@ function installmentDto(plan: InstallmentPlan, schedule: Transaction[], ledger: 
     accountId: opt(plan.accountId),
     cardId: opt(plan.cardId),
     categoryId: opt(plan.categoryId),
+    paymentMethod: opt(plan.paymentMethod),
     paidCount: paid,
+    /** Parcela atual (0 = ainda não começou). Parcelas pagas adiantado também contam. */
+    currentNumber: Math.max(arrived, paid),
+    remainingCount: schedule.length - paid,
     remainingAmount: reais(remainingAmount),
     nextDate: opt(next),
     finished: paid === schedule.length,
   }
 }
 
+/** Próxima cobrança de uma assinatura ativa: a deste mês, se ainda não aconteceu, ou a do mês seguinte ao último lançado. */
+function nextCharge(subscription: Subscription, ledger: Ledger): LocalDate | null {
+  if (subscription.status !== 'ATIVA') return null
+  const upcoming = ledger.transactions
+    .filter((tx) => tx.subscriptionId === subscription.id && tx.dueDate >= ledger.today)
+    .map((tx) => tx.dueDate)
+    .sort()[0]
+  if (upcoming) return upcoming
+  const month = subscription.lastChargedMonth === null
+    ? subscription.firstMonth
+    : addMonthsToMonth(subscription.lastChargedMonth, 1)
+  return billingDate(month, subscription.billingDay)
+}
+
+function subscriptionDto(subscription: Subscription, ledger: Ledger) {
+  return {
+    id: subscription.id,
+    cardId: subscription.cardId,
+    cardName: opt(ledger.card(subscription.cardId)?.name),
+    name: subscription.name,
+    amount: reais(subscription.amount),
+    billingDay: subscription.billingDay,
+    categoryId: opt(subscription.categoryId),
+    status: subscription.status,
+    nextChargeDate: opt(nextCharge(subscription, ledger)),
+    canceledAt: opt(subscription.canceledAt),
+  }
+}
+
 // ---------------------------------------------------------------- leitura dos pedidos
+
+function readSubscription(body: unknown): SubscriptionData {
+  const r = new BodyReader(body)
+  const day = { required: 'Informe o dia da cobrança.', min: 1, max: 31, minMessage: 'Use um dia de 1 a 31.', maxMessage: 'Use um dia de 1 a 31.' }
+  const cardId = r.id('cardId')
+  if (cardId === null) r.errors.cardId = 'Escolha o cartão.'
+  const data = {
+    cardId,
+    name: r.text('name', { required: 'Informe o nome da assinatura.', max: 120 }),
+    amount: r.money('amount', { required: 'Informe o valor mensal.', min: 1, minMessage: 'O valor precisa ser maior que zero.' }),
+    billingDay: r.int('billingDay', day),
+    categoryId: r.id('categoryId'),
+  }
+  r.check()
+  return data as SubscriptionData
+}
 
 function readTransaction(body: unknown): TransactionData {
   const r = new BodyReader(body)
@@ -757,7 +830,15 @@ route('POST', '/api/installments', async ({ body, service, repo, today }) => {
   const r = new BodyReader(body)
   const kind = r.option('kind', KINDS, 'Escolha receita ou despesa.')
   const description = r.text('description', { required: 'Informe a descrição.', max: 100 })
-  const totalAmount = r.money('totalAmount', { required: 'Informe o valor total.', min: 2, minMessage: 'Valor muito baixo.' })
+  // O usuário informa o valor da parcela e a quantidade; o total é parcela × quantidade.
+  // `totalAmount` continua aceito para quem ainda manda o total (o valor é dividido entre as parcelas).
+  const byInstallment = field(body, 'installmentAmount') !== undefined || field(body, 'totalAmount') === undefined
+  const installmentAmount = byInstallment
+    ? r.money('installmentAmount', { required: 'Informe o valor da parcela.', min: 1, minMessage: 'O valor da parcela precisa ser maior que zero.' })
+    : null
+  const totalAmount = byInstallment
+    ? null
+    : r.money('totalAmount', { required: 'Informe o valor total.', min: 2, minMessage: 'Valor muito baixo.' })
   const installments = r.int('installments', {
     required: 'Informe a quantidade.',
     min: 2,
@@ -771,13 +852,15 @@ route('POST', '/api/installments', async ({ body, service, repo, today }) => {
     accountId: r.id('accountId'),
     cardId: r.id('cardId'),
     categoryId: r.id('categoryId'),
+    paymentMethod: r.option('paymentMethod', PAYMENT_METHODS),
   }
   r.check()
+  const count = installments as number
   const plan = await service.createInstallment({
     kind: kind as Kind,
     description: description as string,
-    totalAmount: totalAmount as Cents,
-    installments: installments as number,
+    totalAmount: (byInstallment ? (installmentAmount as Cents) * count : totalAmount) as Cents,
+    installments: count,
     firstDate: firstDate as LocalDate,
     ...rest,
   })
@@ -785,6 +868,29 @@ route('POST', '/api/installments', async ({ body, service, repo, today }) => {
   return installmentDto(plan, scheduleOf(ledger, plan), ledger)
 })
 route('DELETE', '/api/installments/:id', async ({ params, service }) => service.deleteInstallment(params[0]))
+
+// Assinaturas no cartão
+const withSubscription = async (repo: Repository, today: LocalDate, subscription: Subscription) =>
+  subscriptionDto(subscription, await withLedger(repo, today))
+route('GET', '/api/subscriptions', async ({ repo, today }) => {
+  const ledger = await withLedger(repo, today)
+  return (await repo.subscriptions()).map((s) => subscriptionDto(s, ledger))
+})
+route('POST', '/api/subscriptions', async ({ body, service, repo, today }) =>
+  withSubscription(repo, today, await service.createSubscription(readSubscription(body))),
+)
+route('PUT', '/api/subscriptions/:id', async ({ params, body, service, repo, today }) =>
+  withSubscription(repo, today, await service.updateSubscription(params[0], readSubscription(body))),
+)
+route('POST', '/api/subscriptions/:id/pause', async ({ params, service, repo, today }) =>
+  withSubscription(repo, today, await service.pauseSubscription(params[0])),
+)
+route('POST', '/api/subscriptions/:id/resume', async ({ params, service, repo, today }) =>
+  withSubscription(repo, today, await service.resumeSubscription(params[0])),
+)
+route('POST', '/api/subscriptions/:id/cancel', async ({ params, service, repo, today }) =>
+  withSubscription(repo, today, await service.cancelSubscription(params[0])),
+)
 
 // Painel, calendário e relatórios
 route('GET', '/api/dashboard', async ({ query, repo, today }) => {
@@ -828,6 +934,8 @@ export function createLocalApi(db: Database, options: LocalApiOptions = {}) {
       const match = pattern.exec(url.pathname)
       if (!match) continue
       try {
+        // Cobranças de assinatura do mês entram antes de qualquer leitura (o bloqueio e o backup não mexem nisso).
+        if (!/^\/api\/(lock|backup|data)(\/|$)/.test(url.pathname)) await service.syncSubscriptions()
         const params = match.slice(1).map(decodeURIComponent)
         return await handler({ params, query: url.searchParams, body, service, repo, today: todayFn(), lock })
       } catch (error) {

@@ -1,12 +1,14 @@
-import { Check, MoreVertical, Pencil, RotateCcw, Trash2 } from 'lucide-react'
+import { Check, MoreVertical, Pencil, Repeat, RotateCcw, Trash2 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { useNavigate } from 'react-router'
 
 import { ConfirmDialog, Modal } from '../components/Modal'
 import { StatusBadge } from '../components/StatusBadge'
 import { useToast } from '../components/Toast'
 import { Alert, Button, Field, Input, Money, MoneyInput, Select, cx } from '../components/ui'
 import { api, ApiError } from '../lib/api'
+import { useBackHandler } from '../lib/back'
 import { money, moneyInput, parseMoneyInput, shortDate, today, weekdayDate } from '../lib/format'
 import { isDone, isPending } from '../lib/labels'
 import { usePrefs } from '../lib/prefs'
@@ -60,6 +62,7 @@ export function TransactionRow({
   const accounts = useAccounts()
   const cards = useCards()
   const openForm = useTransactionForm()
+  const navigate = useNavigate()
   const toast = useToast()
   const reopen = useFinanceMutation(() => api.post(`/api/transactions/${tx.id}/reopen`))
 
@@ -111,8 +114,14 @@ export function TransactionRow({
                 onError: (e) => toast(e.message, 'danger'),
               }),
           },
-          { label: 'Editar', icon: <Pencil className="size-4" />, onClick: () => openForm({ editing: tx }) },
-          {
+          // A cobrança da assinatura muda pela assinatura (reajuste, pausa, cancelamento).
+          Boolean(tx.subscriptionId) && {
+            label: 'Gerenciar assinatura',
+            icon: <Repeat className="size-4" />,
+            onClick: () => navigate('/assinaturas'),
+          },
+          !tx.subscriptionId && { label: 'Editar', icon: <Pencil className="size-4" />, onClick: () => openForm({ editing: tx }) },
+          !tx.subscriptionId && {
             label: tx.installmentPlanId ? 'Excluir parcelamento' : 'Excluir',
             icon: <Trash2 className="size-4" />,
             onClick: () => onDelete(tx),
@@ -146,6 +155,8 @@ export function RowMenu({ items }: { items: (MenuItem | false | undefined | null
   const buttonRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLUListElement>(null)
   const visible = items.filter(Boolean) as MenuItem[]
+  // Voltar com o menu aberto fecha o menu.
+  useBackHandler(open, () => setOpen(false))
 
   useLayoutEffect(() => {
     if (!open) {

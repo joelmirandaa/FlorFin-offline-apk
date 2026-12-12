@@ -3,6 +3,8 @@ export type Frequency = 'UNICA' | 'SEMANAL' | 'QUINZENAL' | 'MENSAL' | 'ANUAL'
 export type DisplayStatus = 'PREVISTA' | 'RECEBIDA' | 'PENDENTE' | 'PAGA' | 'ATRASADA' | 'NO_CARTAO'
 export type InvoiceStatus = 'ABERTA' | 'FECHADA' | 'PAGA' | 'ATRASADA'
 export type AccountType = 'CORRENTE' | 'POUPANCA' | 'DINHEIRO' | 'OUTRA'
+/** Onde a compra parcelada foi feita. */
+export type PaymentMethod = 'CARTAO' | 'BOLETO' | 'CARNE' | 'DEBITO' | 'OUTRO'
 
 export interface Me {
   id: string
@@ -83,6 +85,25 @@ export interface Transaction {
   categoryId?: string
   installmentPlanId?: string
   installmentNumber?: number
+  /** Cobrança mensal de uma assinatura no cartão. */
+  subscriptionId?: string
+}
+
+export type SubscriptionStatus = 'ATIVA' | 'PAUSADA' | 'CANCELADA'
+
+export interface Subscription {
+  id: string
+  cardId: string
+  cardName?: string
+  name: string
+  /** Valor mensal. */
+  amount: number
+  billingDay: number
+  categoryId?: string
+  status: SubscriptionStatus
+  /** Próxima cobrança (só nas ativas). */
+  nextChargeDate?: string
+  canceledAt?: string
 }
 
 export interface InvoiceDetail {
@@ -105,7 +126,12 @@ export interface Installment {
   accountId?: string
   cardId?: string
   categoryId?: string
+  paymentMethod?: PaymentMethod
   paidCount: number
+  /** Parcela atual, como em "Parcela 3 de 10". Zero quando a primeira ainda não chegou. */
+  currentNumber: number
+  /** Parcelas ainda não pagas. */
+  remainingCount: number
   remainingAmount: number
   nextDate?: string
   finished: boolean

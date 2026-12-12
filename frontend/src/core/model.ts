@@ -10,6 +10,10 @@ export type Frequency = 'UNICA' | 'SEMANAL' | 'QUINZENAL' | 'MENSAL' | 'ANUAL'
 export type TransactionStatus = 'PENDENTE' | 'CONCLUIDA'
 export type AccountType = 'CORRENTE' | 'POUPANCA' | 'DINHEIRO' | 'OUTRA'
 
+/** Onde a compra parcelada foi feita: no cartão de crédito ou por outra forma. */
+export type PaymentMethod = 'CARTAO' | 'BOLETO' | 'CARNE' | 'DEBITO' | 'OUTRO'
+
+export const PAYMENT_METHODS: readonly PaymentMethod[] = ['CARTAO', 'BOLETO', 'CARNE', 'DEBITO', 'OUTRO']
 export const KINDS: readonly Kind[] = ['RECEITA', 'DESPESA']
 export const FREQUENCIES: readonly Frequency[] = ['UNICA', 'SEMANAL', 'QUINZENAL', 'MENSAL', 'ANUAL']
 export const ACCOUNT_TYPES: readonly AccountType[] = ['CORRENTE', 'POUPANCA', 'DINHEIRO', 'OUTRA']
@@ -68,6 +72,8 @@ export interface Transaction {
   categoryId: string | null
   installmentPlanId: string | null
   installmentNumber: number | null
+  /** Cobrança mensal de uma assinatura no cartão. */
+  subscriptionId: string | null
 }
 
 export interface InstallmentPlan {
@@ -81,7 +87,31 @@ export interface InstallmentPlan {
   accountId: string | null
   cardId: string | null
   categoryId: string | null
+  /** Onde foi feita a compra. Nulo nas receitas parceladas. */
+  paymentMethod: PaymentMethod | null
   createdAt: string
+}
+
+export type SubscriptionStatus = 'ATIVA' | 'PAUSADA' | 'CANCELADA'
+
+/**
+ * Assinatura no cartão. Gera uma compra por mês (no dia da cobrança), só quando o mês chega: as faturas futuras não
+ * reservam limite. Pausada ou cancelada, para de gerar cobranças.
+ */
+export interface Subscription {
+  id: string
+  cardId: string
+  name: string
+  amount: Cents
+  billingDay: number
+  categoryId: string | null
+  status: SubscriptionStatus
+  /** Mês da primeira cobrança. */
+  firstMonth: YearMonth
+  /** Último mês já lançado na fatura; nulo antes da primeira cobrança. */
+  lastChargedMonth: YearMonth | null
+  createdAt: string
+  canceledAt: string | null
 }
 
 /** Pagamento de uma fatura: o único momento em que compras no cartão saem do saldo de uma conta. */

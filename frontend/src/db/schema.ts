@@ -159,6 +159,44 @@ CREATE TABLE app_lock (
 INSERT INTO app_lock (id) VALUES (1);
 `
 
-export const MIGRATIONS: readonly string[] = [V1, V2]
+/**
+ * V3: parcelamento e compra parcelada no cartão viram uma coisa só, com a forma de pagamento ("onde foi feita a
+ * compra"). Os parcelamentos já salvos ganham a forma a partir do que já tinham: no cartão, CARTAO; despesas fora do
+ * cartão, OUTRO (o app não sabia se era boleto ou carnê); receitas ficam sem forma. Valores e parcelas não mudam.
+ */
+const V3 = `
+ALTER TABLE installment_plans ADD COLUMN payment_method TEXT
+    CHECK (payment_method IS NULL OR payment_method IN ('CARTAO', 'BOLETO', 'CARNE', 'DEBITO', 'OUTRO'));
+
+UPDATE installment_plans
+   SET payment_method = CASE WHEN card_id IS NOT NULL THEN 'CARTAO' WHEN kind = 'DESPESA' THEN 'OUTRO' ELSE NULL END;
+`
+
+/**
+ * V4: assinaturas no cartão (Netflix, plano de celular). A assinatura gera uma compra por mês na fatura, só quando o
+ * mês chega: o limite fica ocupado apenas pela cobrança do mês, nunca pelas futuras.
+ * Meses em 'YYYY-MM'. `last_charged_month` é o último mês já lançado (nulo antes da primeira cobrança).
+ */
+const V4 = `
+CREATE TABLE subscriptions (
+    id                  TEXT    PRIMARY KEY,
+    card_id             TEXT    NOT NULL REFERENCES cards (id) ON DELETE CASCADE,
+    name                TEXT    NOT NULL CHECK (length(name) BETWEEN 1 AND 120),
+    amount              INTEGER NOT NULL CHECK (amount > 0),
+    billing_day         INTEGER NOT NULL CHECK (billing_day BETWEEN 1 AND 31),
+    category_id         TEXT    REFERENCES categories (id) ON DELETE SET NULL,
+    status              TEXT    NOT NULL DEFAULT 'ATIVA' CHECK (status IN ('ATIVA', 'PAUSADA', 'CANCELADA')),
+    first_month         TEXT    NOT NULL,
+    last_charged_month  TEXT,
+    created_at          TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    canceled_at         TEXT
+);
+
+ALTER TABLE transactions ADD COLUMN subscription_id TEXT REFERENCES subscriptions (id) ON DELETE SET NULL;
+
+CREATE INDEX ix_transactions_subscription ON transactions (subscription_id);
+`
+
+export const MIGRATIONS: readonly string[] = [V1, V2, V3, V4]
 
 export const SCHEMA_VERSION = MIGRATIONS.length

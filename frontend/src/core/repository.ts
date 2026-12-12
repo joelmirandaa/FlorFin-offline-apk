@@ -12,6 +12,7 @@ import {
   type InstallmentPlan,
   type InvoicePayment,
   type Profile,
+  type Subscription,
   type Transaction,
 } from './model'
 
@@ -75,6 +76,23 @@ function toTransaction(row: Row): Transaction {
     categoryId: strOrNull(row.category_id),
     installmentPlanId: strOrNull(row.installment_plan_id),
     installmentNumber: numOrNull(row.installment_number),
+    subscriptionId: strOrNull(row.subscription_id ?? null),
+  }
+}
+
+function toSubscription(row: Row): Subscription {
+  return {
+    id: str(row.id),
+    cardId: str(row.card_id),
+    name: str(row.name),
+    amount: num(row.amount),
+    billingDay: num(row.billing_day),
+    categoryId: strOrNull(row.category_id),
+    status: str(row.status) as Subscription['status'],
+    firstMonth: str(row.first_month),
+    lastChargedMonth: strOrNull(row.last_charged_month),
+    createdAt: str(row.created_at),
+    canceledAt: strOrNull(row.canceled_at),
   }
 }
 
@@ -90,6 +108,8 @@ function toPlan(row: Row): InstallmentPlan {
     accountId: strOrNull(row.account_id),
     cardId: strOrNull(row.card_id),
     categoryId: strOrNull(row.category_id),
+    // Planos de backups antigos podem vir sem a forma: no cartão, ela só pode ser CARTAO.
+    paymentMethod: (strOrNull(row.payment_method) ?? (row.card_id === null ? null : 'CARTAO')) as InstallmentPlan['paymentMethod'],
     createdAt: str(row.created_at),
   }
 }
@@ -275,13 +295,14 @@ export class Repository {
   async saveTransaction(t: Transaction): Promise<void> {
     await this.db.run(
       `INSERT INTO transactions (id, kind, description, amount, due_date, status, settled_date, frequency, series_id,
-         account_id, card_id, invoice_month, category_id, installment_plan_id, installment_number)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         account_id, card_id, invoice_month, category_id, installment_plan_id, installment_number, subscription_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET description = excluded.description, amount = excluded.amount,
          due_date = excluded.due_date, status = excluded.status, settled_date = excluded.settled_date,
          frequency = excluded.frequency, series_id = excluded.series_id, account_id = excluded.account_id,
          card_id = excluded.card_id, invoice_month = excluded.invoice_month, category_id = excluded.category_id,
-         installment_plan_id = excluded.installment_plan_id, installment_number = excluded.installment_number`,
+         installment_plan_id = excluded.installment_plan_id, installment_number = excluded.installment_number,
+         subscription_id = excluded.subscription_id`,
       [
         t.id,
         t.kind,
@@ -298,6 +319,7 @@ export class Repository {
         t.categoryId,
         t.installmentPlanId,
         t.installmentNumber,
+        t.subscriptionId,
       ],
     )
   }
@@ -323,8 +345,8 @@ export class Repository {
   async insertPlan(p: InstallmentPlan): Promise<void> {
     await this.db.run(
       `INSERT INTO installment_plans (id, kind, description, total_amount, installments, first_date, frequency,
-         account_id, card_id, category_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         account_id, card_id, category_id, payment_method, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         p.id,
         p.kind,
@@ -336,6 +358,7 @@ export class Repository {
         p.accountId,
         p.cardId,
         p.categoryId,
+        p.paymentMethod,
         p.createdAt,
       ],
     )
@@ -343,6 +366,39 @@ export class Repository {
 
   async deletePlan(id: string): Promise<void> {
     await this.db.run('DELETE FROM installment_plans WHERE id = ?', [id])
+  }
+
+  // ---------------------------------------------------------------- assinaturas
+
+  async subscriptions(): Promise<Subscription[]> {
+    return (await this.db.query('SELECT * FROM subscriptions ORDER BY rowid')).map(toSubscription)
+  }
+
+  async subscription(id: string): Promise<Subscription | undefined> {
+    const [row] = await this.db.query('SELECT * FROM subscriptions WHERE id = ?', [id])
+    return row && toSubscription(row)
+  }
+
+  async saveSubscription(s: Subscription): Promise<void> {
+    await this.db.run(
+      `INSERT INTO subscriptions (id, card_id, name, amount, billing_day, category_id, status, first_month,
+         last_charged_month, created_at, canceled_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET card_id = excluded.card_id, name = excluded.name, amount = excluded.amount,
+         billing_day = excluded.billing_day, category_id = excluded.category_id, status = excluded.status,
+         first_month = excluded.first_month, last_charged_month = excluded.last_charged_month,
+         canceled_at = excluded.canceled_at`,
+      [s.id, s.cardId, s.name, s.amount, s.billingDay, s.categoryId, s.status, s.firstMonth, s.lastChargedMonth,
+        s.createdAt, s.canceledAt],
+    )
+  }
+
+  /** Cobranças já lançadas de uma assinatura, da mais antiga para a mais nova. */
+  async subscriptionCharges(subscriptionId: string): Promise<Transaction[]> {
+    const rows = await this.db.query('SELECT * FROM transactions WHERE subscription_id = ? ORDER BY due_date, rowid', [
+      subscriptionId,
+    ])
+    return rows.map(toTransaction)
   }
 
   // ---------------------------------------------------------------- faturas

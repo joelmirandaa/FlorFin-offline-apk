@@ -10,19 +10,24 @@ import {
   Menu,
   Plus,
   ReceiptText,
+  Repeat,
   UserRound,
   Wallet,
   X,
 } from 'lucide-react'
-import { Suspense, useState } from 'react'
-import { NavLink, Outlet } from 'react-router'
+import { App } from '@capacitor/app'
+import { Capacitor } from '@capacitor/core'
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { NavLink, Outlet, useLocation } from 'react-router'
 
 import { LogoHorizontal } from '../components/Logo'
+import { useToast } from '../components/Toast'
 import { Alert, Button, IconButton, Skeleton, cx } from '../components/ui'
 import { AppLockGate } from '../features/AppLock'
 import { OnboardingProvider, useOpenTutorial } from '../features/Onboarding'
 import { useTransactionForm } from '../features/TransactionForm'
 import { WelcomePage } from '../features/Welcome'
+import { closeTopmost, useBackHandler, useGoBack } from '../lib/back'
 import { usePrefs } from '../lib/prefs'
 import { useMe } from '../lib/queries'
 
@@ -32,6 +37,7 @@ const NAV = [
   { to: '/contas', label: 'Carteiras', icon: Wallet },
   { to: '/cartoes', label: 'Cartões', icon: CreditCard },
   { to: '/parcelamentos', label: 'Parcelamentos', icon: Layers },
+  { to: '/assinaturas', label: 'Assinaturas', icon: Repeat },
   { to: '/calendario', label: 'Calendário', icon: CalendarDays },
   { to: '/relatorios', label: 'Relatórios', icon: BarChart3 },
 ]
@@ -40,6 +46,7 @@ const NAV = [
 const MORE_NAV = [
   { to: '/contas', label: 'Carteiras', icon: Wallet },
   { to: '/cartoes', label: 'Cartões', icon: CreditCard },
+  { to: '/assinaturas', label: 'Assinaturas', icon: Repeat },
   { to: '/relatorios', label: 'Relatórios', icon: BarChart3 },
   { to: '/perfil', label: 'Perfil e configurações', icon: UserRound },
 ]
@@ -78,16 +85,63 @@ function HelpButton() {
 
 export function AppLayout() {
   return (
-    <AppLockGate>
-      <AppContent />
-    </AppLockGate>
+    <>
+      <AndroidBackButton />
+      <AppLockGate>
+        <AppContent />
+      </AppLockGate>
+    </>
   )
+}
+
+/** Tempo para apertar voltar de novo e sair, na tela inicial. */
+const EXIT_WINDOW_MS = 2000
+
+/**
+ * Voltar do Android (botão ou gesto). Sem isto, o sistema fecha o app em qualquer tela.
+ * Fecha primeiro o que estiver aberto (modal, formulário, menu); senão, volta para a tela anterior; na tela inicial,
+ * pede para apertar de novo para sair.
+ */
+function AndroidBackButton() {
+  const location = useLocation()
+  const goBack = useGoBack()
+  const toast = useToast()
+  const latest = useRef({ pathname: location.pathname, goBack, toast })
+  useLayoutEffect(() => {
+    latest.current = { pathname: location.pathname, goBack, toast }
+  })
+  const lastPress = useRef(0)
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return
+    const listener = App.addListener('backButton', () => {
+      if (closeTopmost()) return
+      const { pathname, goBack, toast } = latest.current
+      if (pathname !== '/') {
+        goBack('/')
+        return
+      }
+      const now = Date.now()
+      if (now - lastPress.current < EXIT_WINDOW_MS) {
+        void App.exitApp()
+      } else {
+        lastPress.current = now
+        toast('Aperte voltar de novo para sair.')
+      }
+    })
+    return () => {
+      void listener.then((handle) => handle.remove())
+    }
+  }, [])
+
+  return null
 }
 
 function AppContent() {
   const me = useMe()
   const openForm = useTransactionForm()
   const [moreOpen, setMoreOpen] = useState(false)
+  useBackHandler(moreOpen, () => setMoreOpen(false))
 
   if (me.isPending) {
     return (

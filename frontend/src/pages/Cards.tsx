@@ -1,11 +1,12 @@
-import { ArrowLeft, ChevronLeft, ChevronRight, CreditCard, Pencil, Plus, Trash2, Undo2 } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, ChevronRight, CreditCard, Layers, Pencil, Plus, Repeat, Trash2, Undo2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 
 import { ConfirmDialog, Modal } from '../components/Modal'
-import { InvoiceBadge, StatusBadge } from '../components/StatusBadge'
+import { InvoiceBadge } from '../components/StatusBadge'
 import { useToast } from '../components/Toast'
 import {
+  Badge,
   Button,
   EmptyState,
   ErrorState,
@@ -21,8 +22,9 @@ import {
 } from '../components/ui'
 import { useTransactionForm } from '../features/TransactionForm'
 import { api, ApiError } from '../lib/api'
+import { useDirty, useGoBack } from '../lib/back'
 import { moneyInput, monthLabel, parseMoneyInput, shortDate, today } from '../lib/format'
-import { useAccounts, useCards, useCategories, useFinanceMutation, useInvoice } from '../lib/queries'
+import { useAccounts, useCards, useCategories, useFinanceMutation, useInvoice, useSubscriptions } from '../lib/queries'
 import type { Card } from '../lib/types'
 
 /** Cartão visual: nome, instituição e barra de limite usado. */
@@ -61,7 +63,7 @@ function CardVisual({ card }: { card: Card }) {
           </span>
           {card.futureInstallments > 0 && (
             <span>
-              Parcelas futuras <Money value={card.futureInstallments} />
+              Parcelas futuras (já descontadas) <Money value={card.futureInstallments} />
             </span>
           )}
         </p>
@@ -137,6 +139,7 @@ export function CardsPage() {
 export function CardDetailPage() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
+  const goBack = useGoBack()
   const toast = useToast()
   const [params, setParams] = useSearchParams()
   const cards = useCards()
@@ -173,10 +176,15 @@ export function CardDetailPage() {
 
   return (
     <div>
-      <Link to="/cartoes" className="mb-4 inline-flex items-center gap-2 text-sm font-semibold text-accent hover:underline">
+      {/* Mesmo comportamento do voltar do Android: volta para a tela anterior (sem histórico, para Cartões). */}
+      <button
+        type="button"
+        onClick={() => goBack('/cartoes')}
+        className="mb-4 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent hover:underline"
+      >
         <ArrowLeft className="size-4" aria-hidden="true" />
-        Cartões
-      </Link>
+        Voltar
+      </button>
       <PageHeader
         title={card.name}
         description={`Fecha todo dia ${card.closingDay} · vence todo dia ${card.dueDay}`}
@@ -199,8 +207,9 @@ export function CardDetailPage() {
       />
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-1">
+        <div className="flex flex-col gap-3 lg:col-span-1">
           <CardVisual card={card} />
+          <CardSubscriptions cardId={card.id} />
         </div>
 
         <Panel className="lg:col-span-2">
@@ -273,11 +282,23 @@ export function CardDetailPage() {
                         <p className="flex flex-wrap items-center gap-2 text-sm text-ink-2">
                           {shortDate(tx.date)}
                           {tx.categoryId && <span>· {categories.data?.find((c) => c.id === tx.categoryId)?.name}</span>}
-                          {tx.installmentPlanId && <StatusBadge status="NO_CARTAO" />}
+                          {tx.installmentPlanId && <Badge tone="brand">Parcelada</Badge>}
+                          {tx.subscriptionId && <Badge tone="brand">Assinatura</Badge>}
                         </p>
                       </div>
                       <Money value={tx.amount} kind="DESPESA" className="font-semibold" />
-                      {!tx.installmentPlanId && (
+                      {tx.subscriptionId ? (
+                        <IconButton label={`Gerenciar assinatura ${tx.description}`} onClick={() => navigate('/assinaturas')}>
+                          <Repeat className="size-5" />
+                        </IconButton>
+                      ) : tx.installmentPlanId ? (
+                        <IconButton
+                          label={`Ver parcelamento de ${tx.description}`}
+                          onClick={() => navigate(`/parcelamentos?ver=${tx.installmentPlanId}`)}
+                        >
+                          <Layers className="size-5" />
+                        </IconButton>
+                      ) : (
                         <IconButton label={`Editar ${tx.description}`} onClick={() => openForm({ editing: tx })}>
                           <Pencil className="size-5" />
                         </IconButton>
@@ -318,11 +339,34 @@ export function CardDetailPage() {
             })
           }
         >
-          Excluir <strong className="text-ink">{card.name}</strong>? Todas as compras, parcelamentos e faturas deste
-          cartão também serão excluídos. Isso não pode ser desfeito.
+          Excluir <strong className="text-ink">{card.name}</strong>? Todas as compras, parcelamentos, assinaturas e
+          faturas deste cartão também serão excluídos. Isso não pode ser desfeito.
         </ConfirmDialog>
       )}
     </div>
+  )
+}
+
+/** Resumo das assinaturas ativas do cartão, com o total mensal. */
+function CardSubscriptions({ cardId }: { cardId: string }) {
+  const subscriptions = useSubscriptions()
+  const active = (subscriptions.data ?? []).filter((s) => s.cardId === cardId && s.status === 'ATIVA')
+  if (active.length === 0) return null
+  const total = active.reduce((sum, s) => sum + s.amount, 0)
+  return (
+    <Link
+      to="/assinaturas"
+      className="flex items-center justify-between gap-3 rounded-cartao border border-line bg-surface px-4 py-3 hover:bg-hover"
+    >
+      <span className="flex min-w-0 items-center gap-2 text-sm">
+        <Repeat className="size-4 shrink-0 text-ink-2" aria-hidden="true" />
+        {active.length} {active.length === 1 ? 'assinatura ativa' : 'assinaturas ativas'}
+      </span>
+      <span className="shrink-0 text-sm whitespace-nowrap">
+        <Money value={total} className="font-semibold" />
+        <span className="text-ink-2">/mês</span>
+      </span>
+    </Link>
   )
 }
 
@@ -420,6 +464,7 @@ function CardForm({ card, onClose }: { card: Card | null; onClose: () => void })
   const [dueDay, setDueDay] = useState(String(card?.dueDay ?? ''))
   const [paymentAccountId, setPaymentAccountId] = useState(card?.paymentAccountId ?? '')
   const [errors, setErrors] = useState<Record<string, string>>({})
+  const dirty = useDirty({ name, limit, closingDay, dueDay, paymentAccountId })
   const mutation = useFinanceMutation((body: unknown) =>
     card ? api.put(`/api/cards/${card.id}`, body) : api.post('/api/cards', body),
   )
@@ -454,6 +499,7 @@ function CardForm({ card, onClose }: { card: Card | null; onClose: () => void })
       open
       title={card ? 'Editar cartão' : 'Novo cartão'}
       onClose={onClose}
+      dirty={dirty}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
